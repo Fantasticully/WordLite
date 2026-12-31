@@ -1,5 +1,8 @@
 # WordLite — Web-Based Word Viewer & Editor
 
+**Live App (GitHub Pages):** https://fantasticully.github.io/WordLite/  
+**Standalone Single-File Version:** [WordLite-standalone.html](WordLite-standalone.html) (or [open directly](https://fantasticully.github.io/WordLite/WordLite-standalone.html))
+
 A responsive, client-side Microsoft Word document viewer and editor built with pure **HTML, CSS, and JavaScript**. Designed to work seamlessly across **PC, tablet, and mobile** devices and export standards-compliant `.docx` files that open cleanly in Microsoft Word without distortion.
 
 All parsing and exporting happens **100% locally in your browser** — no documents are uploaded to any server.
@@ -51,7 +54,7 @@ Then visit `http://localhost:8080`.
 
 This repository includes GitHub Actions workflows in `.github/workflows/`:
 
-- **`deploy-pages.yml`** — Validates JS syntax, packages the static site (`index.html`, `css/`, `js/`, `.nojekyll`), and deploys automatically to GitHub Pages on every push to `main` (or via manual **Run workflow**).
+- **`deploy-pages.yml`** — Validates JS syntax, packages the static site (`index.html`, `WordLite-standalone.html`, `css/`, `js/`, `.nojekyll`), and deploys automatically to [https://fantasticully.github.io/WordLite/](https://fantasticully.github.io/WordLite/) on every push to `main` (or via manual **Run workflow**).
 - **`ci.yml`** — Runs syntax and local asset reference checks on pull requests and feature branches.
 
 To enable GitHub Pages after pushing to GitHub:
