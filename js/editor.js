@@ -147,8 +147,15 @@
   const selectSpaceAfter = document.getElementById('selectSpaceAfter');
   const selectTableDims = document.getElementById('selectTableDims');
 
+  const tabTableTools = document.getElementById('tabTableTools');
+  const tabPictureTools = document.getElementById('tabPictureTools');
+
   let docLayout = { ...DEFAULT_LAYOUT };
   let savedSelectionRange = null;
+  let activeTableCell = null;
+  let selectedImage = null;
+  let replacingImageTarget = null;
+  let wasInTable = false;
   let currentZoom = 100;
   let autosaveTimer = null;
 
@@ -186,6 +193,7 @@
     bindHeaderActions();
     bindToolbarActions();
     bindImportAndLayoutActions();
+    bindContextualRibbons();
     bindSelectionAndFloatingBar();
     bindDragAndDrop();
     bindKeyboardShortcuts();
@@ -247,21 +255,28 @@
   /* ========================================================================
      Ribbon Tabs
      ======================================================================== */
-  function bindRibbonTabs() {
+  function activateRibbonTab(target) {
     const tabs = document.querySelectorAll('.ribbon-tab');
     const panels = document.querySelectorAll('.ribbon-panel');
+    tabs.forEach((t) => {
+      const active = t.dataset.ribbonTab === target;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    panels.forEach((p) => {
+      p.hidden = p.id !== `ribbon-panel-${target}`;
+    });
+  }
 
-    tabs.forEach((tab) => {
+  function getActiveRibbonTab() {
+    const active = document.querySelector('.ribbon-tab.active');
+    return active ? active.dataset.ribbonTab : 'home';
+  }
+
+  function bindRibbonTabs() {
+    document.querySelectorAll('.ribbon-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
-        const target = tab.dataset.ribbonTab;
-        tabs.forEach((t) => {
-          const active = t === tab;
-          t.classList.toggle('active', active);
-          t.setAttribute('aria-selected', String(active));
-        });
-        panels.forEach((p) => {
-          p.hidden = p.id !== `ribbon-panel-${target}`;
-        });
+        activateRibbonTab(tab.dataset.ribbonTab);
       });
     });
   }
@@ -438,15 +453,22 @@
       showToast('Dynamic page number added to footer');
     });
 
-    // Table Row / Column Editing Helpers
+    // Table Row / Column / Merge / Border / Shading Helpers
     function getActiveTableCell() {
       const sel = window.getSelection();
-      if (!sel || sel.rangeCount === 0) return null;
-      const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
-      return node ? node.closest('td, th') : null;
+      if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+        const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+        const found = node ? node.closest('td, th') : null;
+        if (found) {
+          activeTableCell = found;
+          return found;
+        }
+      }
+      if (activeTableCell && editorEl.contains(activeTableCell)) return activeTableCell;
+      return null;
     }
 
-    document.getElementById('btnTableAddRow').addEventListener('click', () => {
+    function insertTableRow(position) {
       const cell = getActiveTableCell();
       if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
       const tr = cell.closest('tr');
@@ -457,29 +479,13 @@
         td.innerHTML = '<p><br></p>';
         newTr.appendChild(td);
       });
-      tr.insertAdjacentElement('afterend', newTr);
+      tr.insertAdjacentElement(position, newTr);
       updateDocumentStats();
       scheduleAutosave();
-      showToast('Added table row');
-    });
+      showToast(position === 'beforebegin' ? 'Inserted row above' : 'Inserted row below');
+    }
 
-    document.getElementById('btnTableDelRow').addEventListener('click', () => {
-      const cell = getActiveTableCell();
-      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
-      const tr = cell.closest('tr');
-      const tbl = cell.closest('table');
-      if (tbl.querySelectorAll('tr').length <= 1) {
-        tbl.remove();
-        showToast('Removed table');
-      } else {
-        tr.remove();
-        showToast('Deleted table row');
-      }
-      updateDocumentStats();
-      scheduleAutosave();
-    });
-
-    document.getElementById('btnTableAddCol').addEventListener('click', () => {
+    function insertTableCol(position) {
       const cell = getActiveTableCell();
       if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
       const tr = cell.closest('tr');
@@ -489,15 +495,40 @@
         const td = document.createElement('td');
         td.innerHTML = '<p><br></p>';
         const refCell = row.children[colIndex];
-        if (refCell) refCell.insertAdjacentElement('afterend', td);
+        if (refCell) refCell.insertAdjacentElement(position, td);
         else row.appendChild(td);
       });
       const colgroup = tbl.querySelector('colgroup');
       if (colgroup) colgroup.remove();
       updateDocumentStats();
       scheduleAutosave();
-      showToast('Added table column');
+      showToast(position === 'beforebegin' ? 'Inserted column left' : 'Inserted column right');
+    }
+
+    document.getElementById('btnTableRowAbove').addEventListener('click', () => insertTableRow('beforebegin'));
+    document.getElementById('btnTableAddRow').addEventListener('click', () => insertTableRow('afterend'));
+
+    document.getElementById('btnTableDelRow').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
+      const tr = cell.closest('tr');
+      const tbl = cell.closest('table');
+      if (tbl.querySelectorAll('tr').length <= 1) {
+        tbl.remove();
+        activeTableCell = null;
+        updateContextualState();
+        showToast('Removed table');
+      } else {
+        tr.remove();
+        activeTableCell = null;
+        showToast('Deleted table row');
+      }
+      updateDocumentStats();
+      scheduleAutosave();
     });
+
+    document.getElementById('btnTableColLeft').addEventListener('click', () => insertTableCol('beforebegin'));
+    document.getElementById('btnTableAddCol').addEventListener('click', () => insertTableCol('afterend'));
 
     document.getElementById('btnTableDelCol').addEventListener('click', () => {
       const cell = getActiveTableCell();
@@ -507,6 +538,8 @@
       const colIndex = Array.from(tr.children).indexOf(cell);
       if (tr.children.length <= 1) {
         tbl.remove();
+        activeTableCell = null;
+        updateContextualState();
         showToast('Removed table');
       } else {
         tbl.querySelectorAll('tr').forEach((row) => {
@@ -514,9 +547,131 @@
         });
         const colgroup = tbl.querySelector('colgroup');
         if (colgroup) colgroup.remove();
+        activeTableCell = null;
         showToast('Deleted table column');
       }
       updateDocumentStats();
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnTableDelete').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) return;
+      const tbl = cell.closest('table');
+      if (tbl) {
+        tbl.remove();
+        activeTableCell = null;
+        updateContextualState();
+        updateDocumentStats();
+        scheduleAutosave();
+        showToast('Table deleted');
+      }
+    });
+
+    document.getElementById('btnTableMergeRight').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) return;
+      const next = cell.nextElementSibling;
+      if (!next) { showToast('No cell to the right to merge.', true); return; }
+      const cs1 = parseInt(cell.getAttribute('colspan') || '1', 10);
+      const cs2 = parseInt(next.getAttribute('colspan') || '1', 10);
+      cell.setAttribute('colspan', String(cs1 + cs2));
+      if (next.innerText.trim()) {
+        cell.insertAdjacentHTML('beforeend', next.innerHTML);
+      }
+      next.remove();
+      scheduleAutosave();
+      showToast('Merged cells');
+    });
+
+    document.getElementById('btnTableSplitCell').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) return;
+      const cs = parseInt(cell.getAttribute('colspan') || '1', 10);
+      if (cs <= 1) { showToast('Current cell is not horizontally merged.', true); return; }
+      cell.removeAttribute('colspan');
+      for (let i = 1; i < cs; i++) {
+        const td = document.createElement('td');
+        td.innerHTML = '<p><br></p>';
+        cell.insertAdjacentElement('afterend', td);
+      }
+      scheduleAutosave();
+      showToast('Split cell');
+    });
+
+    const selectCellVAlign = document.getElementById('selectCellVAlign');
+    selectCellVAlign.addEventListener('change', () => {
+      const cell = getActiveTableCell();
+      if (!cell) return;
+      cell.style.verticalAlign = selectCellVAlign.value;
+      scheduleAutosave();
+    });
+
+    const inputCellFill = document.getElementById('inputCellFill');
+    const cellFillSwatch = document.getElementById('cellFillSwatch');
+    inputCellFill.addEventListener('input', () => {
+      const cell = getActiveTableCell();
+      cellFillSwatch.style.background = inputCellFill.value;
+      if (!cell) return;
+      cell.style.backgroundColor = inputCellFill.value;
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnClearCellFill').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) return;
+      cell.style.backgroundColor = '';
+      scheduleAutosave();
+    });
+
+    const selectTableBorderPreset = document.getElementById('selectTableBorderPreset');
+    selectTableBorderPreset.addEventListener('change', () => {
+      const val = selectTableBorderPreset.value;
+      const cell = getActiveTableCell();
+      selectTableBorderPreset.value = '';
+      if (!val || !cell) return;
+      const tbl = cell.closest('table');
+      const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr, :scope > tr'));
+      if (val === 'none') {
+        tbl.style.border = 'none';
+        rows.forEach((r) => Array.from(r.children).forEach((c) => { c.style.border = 'none'; }));
+      } else if (val === 'all') {
+        tbl.style.border = '1px solid #000000';
+        rows.forEach((r) => Array.from(r.children).forEach((c) => { c.style.border = '1px solid #000000'; }));
+      } else if (val === 'thick-outer') {
+        tbl.style.border = '2px solid #000000';
+        rows.forEach((r, ri) => Array.from(r.children).forEach((c, ci, arr) => {
+          c.style.borderTop = ri === 0 ? '2px solid #000000' : '1px solid #000000';
+          c.style.borderBottom = ri === rows.length - 1 ? '2px solid #000000' : '1px solid #000000';
+          c.style.borderLeft = ci === 0 ? '2px solid #000000' : '1px solid #000000';
+          c.style.borderRight = ci === arr.length - 1 ? '2px solid #000000' : '1px solid #000000';
+        }));
+      } else if (val === 'outer') {
+        tbl.style.border = '1px solid #000000';
+        rows.forEach((r, ri) => Array.from(r.children).forEach((c, ci, arr) => {
+          c.style.borderTop = ri === 0 ? '1px solid #000000' : 'none';
+          c.style.borderBottom = ri === rows.length - 1 ? '1px solid #000000' : 'none';
+          c.style.borderLeft = ci === 0 ? '1px solid #000000' : 'none';
+          c.style.borderRight = ci === arr.length - 1 ? '1px solid #000000' : 'none';
+        }));
+      }
+      scheduleAutosave();
+      showToast('Updated table borders');
+    });
+
+    const inputRowHeightPx = document.getElementById('inputRowHeightPx');
+    inputRowHeightPx.addEventListener('change', () => {
+      const cell = getActiveTableCell();
+      if (!cell) return;
+      const tr = cell.closest('tr');
+      const v = parseInt(inputRowHeightPx.value, 10);
+      if (!isNaN(v) && v >= 18) {
+        tr.style.height = `${v}px`;
+        tr.setAttribute('data-tr-height', String(v * 15));
+      } else {
+        tr.style.height = '';
+        tr.removeAttribute('data-tr-height');
+      }
       scheduleAutosave();
     });
 
@@ -1001,8 +1156,16 @@
       const reader = new FileReader();
       reader.onload = () => {
         const safeAlt = window.WordLiteParser.escapeHtml(file.name);
-        execFormat('insertHTML', `<img src="${reader.result}" alt="${safeAlt}" />`);
-        showToast('Image inserted');
+        if (replacingImageTarget) {
+          replacingImageTarget.src = reader.result;
+          replacingImageTarget.alt = file.name;
+          replacingImageTarget = null;
+          scheduleAutosave();
+          showToast('Picture replaced');
+        } else {
+          execFormat('insertHTML', `<img src="${reader.result}" alt="${safeAlt}" />`);
+          showToast('Image inserted');
+        }
       };
       reader.readAsDataURL(file);
     });
@@ -1066,6 +1229,181 @@
   }
 
   /* ========================================================================
+     Contextual Ribbons: Table Tools & Picture Format
+     ======================================================================== */
+  function selectImageElement(imgEl) {
+    if (selectedImage && selectedImage !== imgEl) {
+      selectedImage.classList.remove('img-selected');
+    }
+    selectedImage = imgEl || null;
+    if (selectedImage) {
+      selectedImage.classList.add('img-selected');
+      tabPictureTools.hidden = false;
+      const wInput = document.getElementById('inputImgWidthPx');
+      wInput.value = Math.round(selectedImage.clientWidth || parseFloat(selectedImage.style.width) || 200);
+      document.getElementById('btnImgBorder').classList.toggle('active', Boolean(selectedImage.style.border && selectedImage.style.border !== 'none'));
+      document.getElementById('btnImgRounded').classList.toggle('active', selectedImage.style.borderRadius === '8px');
+      activateRibbonTab('picture');
+    } else {
+      tabPictureTools.hidden = true;
+      if (getActiveRibbonTab() === 'picture') {
+        activateRibbonTab('home');
+      }
+    }
+  }
+
+  function updateContextualState() {
+    const sel = window.getSelection();
+    let inTableCell = null;
+    if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+      const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+      inTableCell = node ? node.closest('td, th') : null;
+    }
+
+    if (inTableCell) {
+      activeTableCell = inTableCell;
+      tabTableTools.hidden = false;
+      const tr = inTableCell.closest('tr');
+      const vAlign = inTableCell.style.verticalAlign || 'top';
+      document.getElementById('selectCellVAlign').value = ['top', 'middle', 'bottom'].includes(vAlign) ? vAlign : 'top';
+      const rhInput = document.getElementById('inputRowHeightPx');
+      rhInput.value = tr && tr.style.height ? Math.round(parseFloat(tr.style.height)) : '';
+      if (!wasInTable && !selectedImage) {
+        activateRibbonTab('table');
+      }
+      wasInTable = true;
+    } else {
+      wasInTable = false;
+      // Keep Table tab visible if user is interacting with controls inside #ribbon-panel-table
+      const activeEl = document.activeElement;
+      if (activeEl && activeEl.closest && activeEl.closest('#ribbon-panel-table')) return;
+      activeTableCell = null;
+      tabTableTools.hidden = true;
+      if (getActiveRibbonTab() === 'table') {
+        activateRibbonTab('home');
+      }
+    }
+  }
+
+  function bindContextualRibbons() {
+    // Tapping/clicking an image in the document, header, or footer opens Picture Format ribbon
+    [editorEl, docHeaderInput, docFooterInput].forEach((zone) => {
+      zone.addEventListener('click', (e) => {
+        const img = e.target.closest('img');
+        if (img) {
+          selectImageElement(img);
+        } else if (selectedImage) {
+          selectImageElement(null);
+        }
+        updateContextualState();
+      });
+    });
+
+    // Clicking outside canvas & ribbon deselects image
+    document.addEventListener('click', (e) => {
+      if (selectedImage && !e.target.closest('img') && !e.target.closest('.ribbon-shell')) {
+        selectImageElement(null);
+      }
+    });
+
+    // Picture Format controls
+    document.querySelectorAll('[data-img-pct]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!selectedImage) return;
+        const pct = parseInt(btn.dataset.imgPct, 10);
+        const containerW = editorEl.clientWidth ? editorEl.clientWidth - 140 : 620;
+        const targetPx = Math.max(24, Math.round((containerW * pct) / 100));
+        selectedImage.style.width = `${targetPx}px`;
+        selectedImage.style.height = 'auto';
+        document.getElementById('inputImgWidthPx').value = targetPx;
+        syncHfIfNeeded(selectedImage);
+        scheduleAutosave();
+      });
+    });
+
+    document.getElementById('inputImgWidthPx').addEventListener('change', (e) => {
+      if (!selectedImage) return;
+      const px = Math.max(16, Math.min(1200, parseInt(e.target.value, 10) || 100));
+      selectedImage.style.width = `${px}px`;
+      selectedImage.style.height = 'auto';
+      syncHfIfNeeded(selectedImage);
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnImgResetSize').addEventListener('click', () => {
+      if (!selectedImage) return;
+      selectedImage.style.width = '';
+      selectedImage.style.height = 'auto';
+      document.getElementById('inputImgWidthPx').value = Math.round(selectedImage.clientWidth || selectedImage.naturalWidth || 200);
+      syncHfIfNeeded(selectedImage);
+      scheduleAutosave();
+    });
+
+    document.querySelectorAll('[data-img-align]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!selectedImage) return;
+        const block = selectedImage.closest('p, div, td, th');
+        if (block && block !== editorEl) {
+          block.style.textAlign = btn.dataset.imgAlign;
+        }
+        syncHfIfNeeded(selectedImage);
+        scheduleAutosave();
+      });
+    });
+
+    document.getElementById('btnImgBorder').addEventListener('click', (e) => {
+      if (!selectedImage) return;
+      const hasBorder = Boolean(selectedImage.style.border && selectedImage.style.border !== 'none');
+      selectedImage.style.border = hasBorder ? 'none' : '1.5px solid #94a3b8';
+      e.currentTarget.classList.toggle('active', !hasBorder);
+      syncHfIfNeeded(selectedImage);
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnImgRounded').addEventListener('click', (e) => {
+      if (!selectedImage) return;
+      const isRounded = selectedImage.style.borderRadius === '8px';
+      selectedImage.style.borderRadius = isRounded ? '2px' : '8px';
+      e.currentTarget.classList.toggle('active', !isRounded);
+      syncHfIfNeeded(selectedImage);
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnImgReplace').addEventListener('click', () => {
+      if (!selectedImage) return;
+      replacingImageTarget = selectedImage;
+      imageInsertInput.value = '';
+      imageInsertInput.click();
+    });
+
+    document.getElementById('btnImgDelete').addEventListener('click', () => {
+      if (!selectedImage) return;
+      const target = selectedImage;
+      selectImageElement(null);
+      const inHeader = docHeaderInput.contains(target);
+      const inFooter = docFooterInput.contains(target);
+      target.remove();
+      if (inHeader) {
+        docLayout.headerHtml = docHeaderInput.innerHTML;
+        docLayout.headerText = (docHeaderInput.innerText || '').trim();
+      } else if (inFooter) {
+        docLayout.footerHtml = docFooterInput.innerHTML;
+        docLayout.footerText = (docFooterInput.innerText || '').trim();
+      }
+      scheduleAutosave();
+      showToast('Picture deleted');
+    });
+
+    function syncHfIfNeeded(img) {
+      if (docHeaderInput.contains(img)) {
+        docLayout.headerHtml = docHeaderInput.innerHTML;
+      } else if (docFooterInput.contains(img)) {
+        docLayout.footerHtml = docFooterInput.innerHTML;
+      }
+    }
+  }
+
+  /* ========================================================================
      Selection Tracking & Floating Toolbar
      ======================================================================== */
   function bindSelectionAndFloatingBar() {
@@ -1092,6 +1430,7 @@
         saveCurrentSelection();
         syncToolbarState();
         updateFloatingToolbar();
+        updateContextualState();
       } else {
         hideFloatingToolbar();
       }

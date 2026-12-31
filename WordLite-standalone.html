@@ -447,6 +447,53 @@ button, input, select, textarea {
   background: var(--accent);
 }
 
+.ribbon-tab-contextual {
+  color: #0369a1;
+  background: rgba(14, 165, 233, 0.1);
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.ribbon-tab-contextual:hover {
+  background: rgba(14, 165, 233, 0.18);
+  color: #0369a1;
+}
+
+.ribbon-tab-contextual.active {
+  background: var(--bg-surface);
+  color: #0284c7;
+}
+
+.ribbon-tab-contextual.active::after {
+  background: #0284c7;
+}
+
+[data-theme="dark"] .ribbon-tab-contextual {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.tool-btn-danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.tool-input-num {
+  width: 66px;
+  height: 34px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  color: var(--text-primary);
+  font-size: 0.81rem;
+  outline: none;
+}
+
+.tool-input-num:focus {
+  border-color: var(--accent);
+}
+
 .ribbon-panel {
   background: var(--bg-surface);
 }
@@ -961,6 +1008,13 @@ button, input, select, textarea {
   max-width: 100%;
   height: auto;
   border-radius: 2px;
+  cursor: pointer;
+}
+
+.doc-page img.img-selected,
+.hf-rich img.img-selected {
+  outline: 2.5px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .doc-page a {
@@ -2013,6 +2067,8 @@ button, input, select, textarea {
         <button class="ribbon-tab" data-ribbon-tab="import" role="tab" aria-selected="false" aria-controls="ribbon-panel-import">Import &amp; Insert</button>
         <button class="ribbon-tab" data-ribbon-tab="layout" role="tab" aria-selected="false" aria-controls="ribbon-panel-layout">Layout</button>
         <button class="ribbon-tab" data-ribbon-tab="review" role="tab" aria-selected="false" aria-controls="ribbon-panel-review">Review</button>
+        <button id="tabTableTools" class="ribbon-tab ribbon-tab-contextual" data-ribbon-tab="table" role="tab" aria-selected="false" aria-controls="ribbon-panel-table" hidden>Table Tools</button>
+        <button id="tabPictureTools" class="ribbon-tab ribbon-tab-contextual" data-ribbon-tab="picture" role="tab" aria-selected="false" aria-controls="ribbon-panel-picture" hidden>Picture Format</button>
       </div>
 
       <!-- Ribbon Panel: HOME -->
@@ -2251,10 +2307,6 @@ button, input, select, textarea {
                   <span>Table</span>
                 </button>
               </div>
-              <button id="btnTableAddRow" class="tool-btn tool-btn-labeled" title="Add Row Below Current Table Cell"><span>+ Row</span></button>
-              <button id="btnTableDelRow" class="tool-btn tool-btn-labeled" title="Delete Current Table Row"><span>&minus; Row</span></button>
-              <button id="btnTableAddCol" class="tool-btn tool-btn-labeled" title="Add Column Right of Current Table Cell"><span>+ Col</span></button>
-              <button id="btnTableDelCol" class="tool-btn tool-btn-labeled" title="Delete Current Table Column"><span>&minus; Col</span></button>
               <button id="btnInsertImage" class="tool-btn tool-btn-labeled" title="Insert Picture from Device">
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
                   <rect x="3.5" y="4.5" width="13" height="11" rx="1.5"/>
@@ -2469,6 +2521,119 @@ button, input, select, textarea {
               </button>
             </div>
             <span class="ribbon-group-label">Proofing &amp; Export</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Contextual Ribbon Panel: TABLE TOOLS (visible when cursor is inside a table) -->
+      <div id="ribbon-panel-table" class="ribbon-panel" role="tabpanel" aria-label="Table tools" hidden>
+        <div class="toolbar-scroll">
+          <!-- Rows & Columns -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button id="btnTableRowAbove" class="tool-btn tool-btn-labeled" title="Insert Row Above"><span>+ Row Above</span></button>
+              <button id="btnTableAddRow" class="tool-btn tool-btn-labeled" title="Insert Row Below"><span>+ Row Below</span></button>
+              <button id="btnTableDelRow" class="tool-btn tool-btn-labeled" title="Delete Current Row"><span>&minus; Row</span></button>
+              <button id="btnTableColLeft" class="tool-btn tool-btn-labeled" title="Insert Column Left"><span>+ Col Left</span></button>
+              <button id="btnTableAddCol" class="tool-btn tool-btn-labeled" title="Insert Column Right"><span>+ Col Right</span></button>
+              <button id="btnTableDelCol" class="tool-btn tool-btn-labeled" title="Delete Current Column"><span>&minus; Col</span></button>
+              <button id="btnTableDelete" class="tool-btn tool-btn-labeled tool-btn-danger" title="Delete Entire Table"><span>Delete Table</span></button>
+            </div>
+            <span class="ribbon-group-label">Rows &amp; Columns</span>
+          </div>
+
+          <span class="tool-sep" aria-hidden="true"></span>
+
+          <!-- Merge & Alignment -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button id="btnTableMergeRight" class="tool-btn tool-btn-labeled" title="Merge Current Cell with Right Neighbor"><span>Merge Right</span></button>
+              <button id="btnTableSplitCell" class="tool-btn tool-btn-labeled" title="Unmerge / Split Merged Cell"><span>Split Cell</span></button>
+              <select id="selectCellVAlign" class="tool-select select-layout-xs" title="Cell Vertical Alignment" aria-label="Cell Vertical Alignment">
+                <option value="top">Top</option>
+                <option value="middle">Middle</option>
+                <option value="bottom">Bottom</option>
+              </select>
+            </div>
+            <span class="ribbon-group-label">Merge &amp; Align</span>
+          </div>
+
+          <span class="tool-sep" aria-hidden="true"></span>
+
+          <!-- Shading, Borders & Row Height -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <label class="color-picker-btn" title="Cell Shading / Background Color">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                  <path d="M5 11.5 10.5 6l4 4L9 15.5H5v-4Z" stroke-linejoin="round"/>
+                </svg>
+                <span id="cellFillSwatch" class="color-bar" style="background:#f1f5f9"></span>
+                <input type="color" id="inputCellFill" value="#f1f5f9" aria-label="Cell Shading Color" />
+              </label>
+              <button id="btnClearCellFill" class="tool-btn tool-btn-sm" title="No Cell Shading" aria-label="Clear Cell Shading">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M5 15 15 5M5 5l10 10" stroke-linecap="round"/>
+                </svg>
+              </button>
+              <select id="selectTableBorderPreset" class="tool-select select-layout-sm" title="Table Border Style" aria-label="Table Border Style">
+                <option value="">Borders...</option>
+                <option value="all">All Borders</option>
+                <option value="thick-outer">Thick Outer Box</option>
+                <option value="outer">Outside Only</option>
+                <option value="none">No Borders</option>
+              </select>
+              <label class="ribbon-field" title="Row Height (px)">
+                <span class="ribbon-field-label">Row H</span>
+                <input type="number" id="inputRowHeightPx" class="tool-input-num" min="18" max="1200" step="4" placeholder="Auto" aria-label="Row Height in pixels" />
+              </label>
+            </div>
+            <span class="ribbon-group-label">Shading &amp; Borders</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Contextual Ribbon Panel: PICTURE FORMAT (visible when an image is tapped/selected) -->
+      <div id="ribbon-panel-picture" class="ribbon-panel" role="tabpanel" aria-label="Picture format tools" hidden>
+        <div class="toolbar-scroll">
+          <!-- Size -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="tool-btn tool-btn-labeled" data-img-pct="25" title="Resize Image to 25% Width"><span>25%</span></button>
+              <button class="tool-btn tool-btn-labeled" data-img-pct="50" title="Resize Image to 50% Width"><span>50%</span></button>
+              <button class="tool-btn tool-btn-labeled" data-img-pct="75" title="Resize Image to 75% Width"><span>75%</span></button>
+              <button class="tool-btn tool-btn-labeled" data-img-pct="100" title="Resize Image to 100% Width"><span>100%</span></button>
+              <label class="ribbon-field" title="Exact Width (px)">
+                <span class="ribbon-field-label">Width (px)</span>
+                <input type="number" id="inputImgWidthPx" class="tool-input-num" min="16" max="1200" step="4" aria-label="Image width in pixels" />
+              </label>
+              <button id="btnImgResetSize" class="tool-btn tool-btn-labeled" title="Reset to Original Size"><span>Reset</span></button>
+            </div>
+            <span class="ribbon-group-label">Size</span>
+          </div>
+
+          <span class="tool-sep" aria-hidden="true"></span>
+
+          <!-- Position & Style -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="tool-btn tool-btn-labeled" data-img-align="left" title="Align Picture Left"><span>Left</span></button>
+              <button class="tool-btn tool-btn-labeled" data-img-align="center" title="Center Picture"><span>Center</span></button>
+              <button class="tool-btn tool-btn-labeled" data-img-align="right" title="Align Picture Right"><span>Right</span></button>
+              <button id="btnImgBorder" class="tool-btn tool-btn-labeled" title="Toggle Picture Border"><span>Border</span></button>
+              <button id="btnImgRounded" class="tool-btn tool-btn-labeled" title="Toggle Rounded Corners"><span>Rounded</span></button>
+            </div>
+            <span class="ribbon-group-label">Align &amp; Style</span>
+          </div>
+
+          <span class="tool-sep" aria-hidden="true"></span>
+
+          <!-- Replace / Delete -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button id="btnImgReplace" class="tool-btn tool-btn-labeled" title="Replace Picture from Device"><span>Replace</span></button>
+              <button id="btnImgDelete" class="tool-btn tool-btn-labeled tool-btn-danger" title="Delete Selected Picture"><span>Delete</span></button>
+            </div>
+            <span class="ribbon-group-label">Picture</span>
           </div>
         </div>
       </div>
@@ -5960,8 +6125,15 @@ button, input, select, textarea {
   const selectSpaceAfter = document.getElementById('selectSpaceAfter');
   const selectTableDims = document.getElementById('selectTableDims');
 
+  const tabTableTools = document.getElementById('tabTableTools');
+  const tabPictureTools = document.getElementById('tabPictureTools');
+
   let docLayout = { ...DEFAULT_LAYOUT };
   let savedSelectionRange = null;
+  let activeTableCell = null;
+  let selectedImage = null;
+  let replacingImageTarget = null;
+  let wasInTable = false;
   let currentZoom = 100;
   let autosaveTimer = null;
 
@@ -5999,6 +6171,7 @@ button, input, select, textarea {
     bindHeaderActions();
     bindToolbarActions();
     bindImportAndLayoutActions();
+    bindContextualRibbons();
     bindSelectionAndFloatingBar();
     bindDragAndDrop();
     bindKeyboardShortcuts();
@@ -6060,21 +6233,28 @@ button, input, select, textarea {
   /* ========================================================================
      Ribbon Tabs
      ======================================================================== */
-  function bindRibbonTabs() {
+  function activateRibbonTab(target) {
     const tabs = document.querySelectorAll('.ribbon-tab');
     const panels = document.querySelectorAll('.ribbon-panel');
+    tabs.forEach((t) => {
+      const active = t.dataset.ribbonTab === target;
+      t.classList.toggle('active', active);
+      t.setAttribute('aria-selected', String(active));
+    });
+    panels.forEach((p) => {
+      p.hidden = p.id !== `ribbon-panel-${target}`;
+    });
+  }
 
-    tabs.forEach((tab) => {
+  function getActiveRibbonTab() {
+    const active = document.querySelector('.ribbon-tab.active');
+    return active ? active.dataset.ribbonTab : 'home';
+  }
+
+  function bindRibbonTabs() {
+    document.querySelectorAll('.ribbon-tab').forEach((tab) => {
       tab.addEventListener('click', () => {
-        const target = tab.dataset.ribbonTab;
-        tabs.forEach((t) => {
-          const active = t === tab;
-          t.classList.toggle('active', active);
-          t.setAttribute('aria-selected', String(active));
-        });
-        panels.forEach((p) => {
-          p.hidden = p.id !== `ribbon-panel-${target}`;
-        });
+        activateRibbonTab(tab.dataset.ribbonTab);
       });
     });
   }
@@ -6251,15 +6431,22 @@ button, input, select, textarea {
       showToast('Dynamic page number added to footer');
     });
 
-    // Table Row / Column Editing Helpers
+    // Table Row / Column / Merge / Border / Shading Helpers
     function getActiveTableCell() {
       const sel = window.getSelection();
-      if (!sel || sel.rangeCount === 0) return null;
-      const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
-      return node ? node.closest('td, th') : null;
+      if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+        const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+        const found = node ? node.closest('td, th') : null;
+        if (found) {
+          activeTableCell = found;
+          return found;
+        }
+      }
+      if (activeTableCell && editorEl.contains(activeTableCell)) return activeTableCell;
+      return null;
     }
 
-    document.getElementById('btnTableAddRow').addEventListener('click', () => {
+    function insertTableRow(position) {
       const cell = getActiveTableCell();
       if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
       const tr = cell.closest('tr');
@@ -6270,29 +6457,13 @@ button, input, select, textarea {
         td.innerHTML = '<p><br></p>';
         newTr.appendChild(td);
       });
-      tr.insertAdjacentElement('afterend', newTr);
+      tr.insertAdjacentElement(position, newTr);
       updateDocumentStats();
       scheduleAutosave();
-      showToast('Added table row');
-    });
+      showToast(position === 'beforebegin' ? 'Inserted row above' : 'Inserted row below');
+    }
 
-    document.getElementById('btnTableDelRow').addEventListener('click', () => {
-      const cell = getActiveTableCell();
-      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
-      const tr = cell.closest('tr');
-      const tbl = cell.closest('table');
-      if (tbl.querySelectorAll('tr').length <= 1) {
-        tbl.remove();
-        showToast('Removed table');
-      } else {
-        tr.remove();
-        showToast('Deleted table row');
-      }
-      updateDocumentStats();
-      scheduleAutosave();
-    });
-
-    document.getElementById('btnTableAddCol').addEventListener('click', () => {
+    function insertTableCol(position) {
       const cell = getActiveTableCell();
       if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
       const tr = cell.closest('tr');
@@ -6302,15 +6473,40 @@ button, input, select, textarea {
         const td = document.createElement('td');
         td.innerHTML = '<p><br></p>';
         const refCell = row.children[colIndex];
-        if (refCell) refCell.insertAdjacentElement('afterend', td);
+        if (refCell) refCell.insertAdjacentElement(position, td);
         else row.appendChild(td);
       });
       const colgroup = tbl.querySelector('colgroup');
       if (colgroup) colgroup.remove();
       updateDocumentStats();
       scheduleAutosave();
-      showToast('Added table column');
+      showToast(position === 'beforebegin' ? 'Inserted column left' : 'Inserted column right');
+    }
+
+    document.getElementById('btnTableRowAbove').addEventListener('click', () => insertTableRow('beforebegin'));
+    document.getElementById('btnTableAddRow').addEventListener('click', () => insertTableRow('afterend'));
+
+    document.getElementById('btnTableDelRow').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
+      const tr = cell.closest('tr');
+      const tbl = cell.closest('table');
+      if (tbl.querySelectorAll('tr').length <= 1) {
+        tbl.remove();
+        activeTableCell = null;
+        updateContextualState();
+        showToast('Removed table');
+      } else {
+        tr.remove();
+        activeTableCell = null;
+        showToast('Deleted table row');
+      }
+      updateDocumentStats();
+      scheduleAutosave();
     });
+
+    document.getElementById('btnTableColLeft').addEventListener('click', () => insertTableCol('beforebegin'));
+    document.getElementById('btnTableAddCol').addEventListener('click', () => insertTableCol('afterend'));
 
     document.getElementById('btnTableDelCol').addEventListener('click', () => {
       const cell = getActiveTableCell();
@@ -6320,6 +6516,8 @@ button, input, select, textarea {
       const colIndex = Array.from(tr.children).indexOf(cell);
       if (tr.children.length <= 1) {
         tbl.remove();
+        activeTableCell = null;
+        updateContextualState();
         showToast('Removed table');
       } else {
         tbl.querySelectorAll('tr').forEach((row) => {
@@ -6327,9 +6525,131 @@ button, input, select, textarea {
         });
         const colgroup = tbl.querySelector('colgroup');
         if (colgroup) colgroup.remove();
+        activeTableCell = null;
         showToast('Deleted table column');
       }
       updateDocumentStats();
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnTableDelete').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) return;
+      const tbl = cell.closest('table');
+      if (tbl) {
+        tbl.remove();
+        activeTableCell = null;
+        updateContextualState();
+        updateDocumentStats();
+        scheduleAutosave();
+        showToast('Table deleted');
+      }
+    });
+
+    document.getElementById('btnTableMergeRight').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) return;
+      const next = cell.nextElementSibling;
+      if (!next) { showToast('No cell to the right to merge.', true); return; }
+      const cs1 = parseInt(cell.getAttribute('colspan') || '1', 10);
+      const cs2 = parseInt(next.getAttribute('colspan') || '1', 10);
+      cell.setAttribute('colspan', String(cs1 + cs2));
+      if (next.innerText.trim()) {
+        cell.insertAdjacentHTML('beforeend', next.innerHTML);
+      }
+      next.remove();
+      scheduleAutosave();
+      showToast('Merged cells');
+    });
+
+    document.getElementById('btnTableSplitCell').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) return;
+      const cs = parseInt(cell.getAttribute('colspan') || '1', 10);
+      if (cs <= 1) { showToast('Current cell is not horizontally merged.', true); return; }
+      cell.removeAttribute('colspan');
+      for (let i = 1; i < cs; i++) {
+        const td = document.createElement('td');
+        td.innerHTML = '<p><br></p>';
+        cell.insertAdjacentElement('afterend', td);
+      }
+      scheduleAutosave();
+      showToast('Split cell');
+    });
+
+    const selectCellVAlign = document.getElementById('selectCellVAlign');
+    selectCellVAlign.addEventListener('change', () => {
+      const cell = getActiveTableCell();
+      if (!cell) return;
+      cell.style.verticalAlign = selectCellVAlign.value;
+      scheduleAutosave();
+    });
+
+    const inputCellFill = document.getElementById('inputCellFill');
+    const cellFillSwatch = document.getElementById('cellFillSwatch');
+    inputCellFill.addEventListener('input', () => {
+      const cell = getActiveTableCell();
+      cellFillSwatch.style.background = inputCellFill.value;
+      if (!cell) return;
+      cell.style.backgroundColor = inputCellFill.value;
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnClearCellFill').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) return;
+      cell.style.backgroundColor = '';
+      scheduleAutosave();
+    });
+
+    const selectTableBorderPreset = document.getElementById('selectTableBorderPreset');
+    selectTableBorderPreset.addEventListener('change', () => {
+      const val = selectTableBorderPreset.value;
+      const cell = getActiveTableCell();
+      selectTableBorderPreset.value = '';
+      if (!val || !cell) return;
+      const tbl = cell.closest('table');
+      const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr, :scope > tr'));
+      if (val === 'none') {
+        tbl.style.border = 'none';
+        rows.forEach((r) => Array.from(r.children).forEach((c) => { c.style.border = 'none'; }));
+      } else if (val === 'all') {
+        tbl.style.border = '1px solid #000000';
+        rows.forEach((r) => Array.from(r.children).forEach((c) => { c.style.border = '1px solid #000000'; }));
+      } else if (val === 'thick-outer') {
+        tbl.style.border = '2px solid #000000';
+        rows.forEach((r, ri) => Array.from(r.children).forEach((c, ci, arr) => {
+          c.style.borderTop = ri === 0 ? '2px solid #000000' : '1px solid #000000';
+          c.style.borderBottom = ri === rows.length - 1 ? '2px solid #000000' : '1px solid #000000';
+          c.style.borderLeft = ci === 0 ? '2px solid #000000' : '1px solid #000000';
+          c.style.borderRight = ci === arr.length - 1 ? '2px solid #000000' : '1px solid #000000';
+        }));
+      } else if (val === 'outer') {
+        tbl.style.border = '1px solid #000000';
+        rows.forEach((r, ri) => Array.from(r.children).forEach((c, ci, arr) => {
+          c.style.borderTop = ri === 0 ? '1px solid #000000' : 'none';
+          c.style.borderBottom = ri === rows.length - 1 ? '1px solid #000000' : 'none';
+          c.style.borderLeft = ci === 0 ? '1px solid #000000' : 'none';
+          c.style.borderRight = ci === arr.length - 1 ? '1px solid #000000' : 'none';
+        }));
+      }
+      scheduleAutosave();
+      showToast('Updated table borders');
+    });
+
+    const inputRowHeightPx = document.getElementById('inputRowHeightPx');
+    inputRowHeightPx.addEventListener('change', () => {
+      const cell = getActiveTableCell();
+      if (!cell) return;
+      const tr = cell.closest('tr');
+      const v = parseInt(inputRowHeightPx.value, 10);
+      if (!isNaN(v) && v >= 18) {
+        tr.style.height = `${v}px`;
+        tr.setAttribute('data-tr-height', String(v * 15));
+      } else {
+        tr.style.height = '';
+        tr.removeAttribute('data-tr-height');
+      }
       scheduleAutosave();
     });
 
@@ -6814,8 +7134,16 @@ button, input, select, textarea {
       const reader = new FileReader();
       reader.onload = () => {
         const safeAlt = window.WordLiteParser.escapeHtml(file.name);
-        execFormat('insertHTML', `<img src="${reader.result}" alt="${safeAlt}" />`);
-        showToast('Image inserted');
+        if (replacingImageTarget) {
+          replacingImageTarget.src = reader.result;
+          replacingImageTarget.alt = file.name;
+          replacingImageTarget = null;
+          scheduleAutosave();
+          showToast('Picture replaced');
+        } else {
+          execFormat('insertHTML', `<img src="${reader.result}" alt="${safeAlt}" />`);
+          showToast('Image inserted');
+        }
       };
       reader.readAsDataURL(file);
     });
@@ -6879,6 +7207,181 @@ button, input, select, textarea {
   }
 
   /* ========================================================================
+     Contextual Ribbons: Table Tools & Picture Format
+     ======================================================================== */
+  function selectImageElement(imgEl) {
+    if (selectedImage && selectedImage !== imgEl) {
+      selectedImage.classList.remove('img-selected');
+    }
+    selectedImage = imgEl || null;
+    if (selectedImage) {
+      selectedImage.classList.add('img-selected');
+      tabPictureTools.hidden = false;
+      const wInput = document.getElementById('inputImgWidthPx');
+      wInput.value = Math.round(selectedImage.clientWidth || parseFloat(selectedImage.style.width) || 200);
+      document.getElementById('btnImgBorder').classList.toggle('active', Boolean(selectedImage.style.border && selectedImage.style.border !== 'none'));
+      document.getElementById('btnImgRounded').classList.toggle('active', selectedImage.style.borderRadius === '8px');
+      activateRibbonTab('picture');
+    } else {
+      tabPictureTools.hidden = true;
+      if (getActiveRibbonTab() === 'picture') {
+        activateRibbonTab('home');
+      }
+    }
+  }
+
+  function updateContextualState() {
+    const sel = window.getSelection();
+    let inTableCell = null;
+    if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+      const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+      inTableCell = node ? node.closest('td, th') : null;
+    }
+
+    if (inTableCell) {
+      activeTableCell = inTableCell;
+      tabTableTools.hidden = false;
+      const tr = inTableCell.closest('tr');
+      const vAlign = inTableCell.style.verticalAlign || 'top';
+      document.getElementById('selectCellVAlign').value = ['top', 'middle', 'bottom'].includes(vAlign) ? vAlign : 'top';
+      const rhInput = document.getElementById('inputRowHeightPx');
+      rhInput.value = tr && tr.style.height ? Math.round(parseFloat(tr.style.height)) : '';
+      if (!wasInTable && !selectedImage) {
+        activateRibbonTab('table');
+      }
+      wasInTable = true;
+    } else {
+      wasInTable = false;
+      // Keep Table tab visible if user is interacting with controls inside #ribbon-panel-table
+      const activeEl = document.activeElement;
+      if (activeEl && activeEl.closest && activeEl.closest('#ribbon-panel-table')) return;
+      activeTableCell = null;
+      tabTableTools.hidden = true;
+      if (getActiveRibbonTab() === 'table') {
+        activateRibbonTab('home');
+      }
+    }
+  }
+
+  function bindContextualRibbons() {
+    // Tapping/clicking an image in the document, header, or footer opens Picture Format ribbon
+    [editorEl, docHeaderInput, docFooterInput].forEach((zone) => {
+      zone.addEventListener('click', (e) => {
+        const img = e.target.closest('img');
+        if (img) {
+          selectImageElement(img);
+        } else if (selectedImage) {
+          selectImageElement(null);
+        }
+        updateContextualState();
+      });
+    });
+
+    // Clicking outside canvas & ribbon deselects image
+    document.addEventListener('click', (e) => {
+      if (selectedImage && !e.target.closest('img') && !e.target.closest('.ribbon-shell')) {
+        selectImageElement(null);
+      }
+    });
+
+    // Picture Format controls
+    document.querySelectorAll('[data-img-pct]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!selectedImage) return;
+        const pct = parseInt(btn.dataset.imgPct, 10);
+        const containerW = editorEl.clientWidth ? editorEl.clientWidth - 140 : 620;
+        const targetPx = Math.max(24, Math.round((containerW * pct) / 100));
+        selectedImage.style.width = `${targetPx}px`;
+        selectedImage.style.height = 'auto';
+        document.getElementById('inputImgWidthPx').value = targetPx;
+        syncHfIfNeeded(selectedImage);
+        scheduleAutosave();
+      });
+    });
+
+    document.getElementById('inputImgWidthPx').addEventListener('change', (e) => {
+      if (!selectedImage) return;
+      const px = Math.max(16, Math.min(1200, parseInt(e.target.value, 10) || 100));
+      selectedImage.style.width = `${px}px`;
+      selectedImage.style.height = 'auto';
+      syncHfIfNeeded(selectedImage);
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnImgResetSize').addEventListener('click', () => {
+      if (!selectedImage) return;
+      selectedImage.style.width = '';
+      selectedImage.style.height = 'auto';
+      document.getElementById('inputImgWidthPx').value = Math.round(selectedImage.clientWidth || selectedImage.naturalWidth || 200);
+      syncHfIfNeeded(selectedImage);
+      scheduleAutosave();
+    });
+
+    document.querySelectorAll('[data-img-align]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (!selectedImage) return;
+        const block = selectedImage.closest('p, div, td, th');
+        if (block && block !== editorEl) {
+          block.style.textAlign = btn.dataset.imgAlign;
+        }
+        syncHfIfNeeded(selectedImage);
+        scheduleAutosave();
+      });
+    });
+
+    document.getElementById('btnImgBorder').addEventListener('click', (e) => {
+      if (!selectedImage) return;
+      const hasBorder = Boolean(selectedImage.style.border && selectedImage.style.border !== 'none');
+      selectedImage.style.border = hasBorder ? 'none' : '1.5px solid #94a3b8';
+      e.currentTarget.classList.toggle('active', !hasBorder);
+      syncHfIfNeeded(selectedImage);
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnImgRounded').addEventListener('click', (e) => {
+      if (!selectedImage) return;
+      const isRounded = selectedImage.style.borderRadius === '8px';
+      selectedImage.style.borderRadius = isRounded ? '2px' : '8px';
+      e.currentTarget.classList.toggle('active', !isRounded);
+      syncHfIfNeeded(selectedImage);
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnImgReplace').addEventListener('click', () => {
+      if (!selectedImage) return;
+      replacingImageTarget = selectedImage;
+      imageInsertInput.value = '';
+      imageInsertInput.click();
+    });
+
+    document.getElementById('btnImgDelete').addEventListener('click', () => {
+      if (!selectedImage) return;
+      const target = selectedImage;
+      selectImageElement(null);
+      const inHeader = docHeaderInput.contains(target);
+      const inFooter = docFooterInput.contains(target);
+      target.remove();
+      if (inHeader) {
+        docLayout.headerHtml = docHeaderInput.innerHTML;
+        docLayout.headerText = (docHeaderInput.innerText || '').trim();
+      } else if (inFooter) {
+        docLayout.footerHtml = docFooterInput.innerHTML;
+        docLayout.footerText = (docFooterInput.innerText || '').trim();
+      }
+      scheduleAutosave();
+      showToast('Picture deleted');
+    });
+
+    function syncHfIfNeeded(img) {
+      if (docHeaderInput.contains(img)) {
+        docLayout.headerHtml = docHeaderInput.innerHTML;
+      } else if (docFooterInput.contains(img)) {
+        docLayout.footerHtml = docFooterInput.innerHTML;
+      }
+    }
+  }
+
+  /* ========================================================================
      Selection Tracking & Floating Toolbar
      ======================================================================== */
   function bindSelectionAndFloatingBar() {
@@ -6905,6 +7408,7 @@ button, input, select, textarea {
         saveCurrentSelection();
         syncToolbarState();
         updateFloatingToolbar();
+        updateContextualState();
       } else {
         hideFloatingToolbar();
       }

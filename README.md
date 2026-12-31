@@ -15,7 +15,7 @@ Designed to work seamlessly across **desktop PCs, laptops, tablets, and smartpho
 
 - **Microsoft Word-Style Tabbed Ribbon**
   - **Home:** Undo/Redo, Heading/Quote block styles, Font Family (including `Calibri`, `Arial`, `Arial Narrow`, `Times New Roman`, `Georgia`, `Cambria`, `Tahoma`, etc.), exact Font Size (`7pt–48pt`), Bold/Italic/Underline/Strikethrough, **Superscript (`X²`) & Subscript (`X₂`)**, Text & Highlight Colors, Clear Formatting, Alignment, Bulleted & Numbered Lists, Indent/Outdent, and quick Comment.
-  - **Import & Insert:** Open Word files, **Insert from File** (merge content and comments from another document directly at the cursor), Page Break, Horizontal Line, configurable Tables (`2×2` up to `5×3`) with **`+ Row` / `− Row` / `+ Col` / `− Col`** editing, Pictures, Hyperlinks, rich **Header** & **Footer** (with embedded logos), dynamic **Page #** field, and Date.
+  - **Import & Insert:** Open Word files, **Insert from File** (merge content and comments from another document directly at the cursor), Page Break, Horizontal Line, configurable Tables (`2×2` up to `5×3`), Pictures, Hyperlinks, rich **Header** & **Footer** (with embedded logos), dynamic **Page #** field, and Date.
   - **Layout (Matching Microsoft Word):**
     - **Margins:** Normal (`1"`), Narrow (`0.5"`), Moderate (`1"` / `0.75"`), Wide (`1"` / `2"`), and **Custom Margins** (Top, Bottom, Left, Right, Header & Footer edge distance in `cm` or `in`, auto-populated from imported `.docx` files)
     - **Orientation:** Portrait & Landscape
@@ -23,6 +23,9 @@ Designed to work seamlessly across **desktop PCs, laptops, tablets, and smartpho
     - **Columns:** 1, 2, or 3 columns
     - **Paragraph & Line Spacing:** Line spacing (`1.0`, `1.15`, `1.5`, `2.0`) and spacing Before/After (`0–18pt`)
   - **Review:** Add anchored or general comments, toggle the comments pane, filter (`All` / `Open` / `Resolved`), reply in threads, view live word/character count, and export `.docx`.
+  - **Contextual Table Tools & Picture Format Tabs (Word-style):**
+    - **Table Tools** (appears automatically when tapping a table): Insert/Delete Rows & Columns, Merge Right / Split Cell, Vertical Alignment (`Top` / `Middle` / `Bottom`), Cell Shading, Border Presets (`All Borders`, `Thick Outer Box`, `Outside Only`, `No Borders`), Row Height, and Delete Table.
+    - **Picture Format** (appears automatically when tapping an image): Width Presets (`25%` / `50%` / `75%` / `100%`), exact Width (`px`), Reset Size, Alignment (`Left` / `Center` / `Right`), Border & Rounded toggles, Replace Picture, and Delete Picture.
 - **Multi-Format Document Import & Export**
   - **Supported Imports:** `.docx`, `.doc` (HTML & legacy binary compatibility mode), `.dox`, `.rtf`, `.odt`, `.html`, `.htm`, and `.txt` — via file picker or drag-and-drop.
   - **Supported Exports:** Standards-compliant **Word Document (`.docx`)**, legacy **Word 97–2003 (`.doc`)**, standalone **Web Page (`.html`)**, and **Print / Save as PDF** with dynamic `@page` size and margin syncing.

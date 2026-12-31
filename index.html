@@ -157,6 +157,8 @@
         <button class="ribbon-tab" data-ribbon-tab="import" role="tab" aria-selected="false" aria-controls="ribbon-panel-import">Import &amp; Insert</button>
         <button class="ribbon-tab" data-ribbon-tab="layout" role="tab" aria-selected="false" aria-controls="ribbon-panel-layout">Layout</button>
         <button class="ribbon-tab" data-ribbon-tab="review" role="tab" aria-selected="false" aria-controls="ribbon-panel-review">Review</button>
+        <button id="tabTableTools" class="ribbon-tab ribbon-tab-contextual" data-ribbon-tab="table" role="tab" aria-selected="false" aria-controls="ribbon-panel-table" hidden>Table Tools</button>
+        <button id="tabPictureTools" class="ribbon-tab ribbon-tab-contextual" data-ribbon-tab="picture" role="tab" aria-selected="false" aria-controls="ribbon-panel-picture" hidden>Picture Format</button>
       </div>
 
       <!-- Ribbon Panel: HOME -->
@@ -395,10 +397,6 @@
                   <span>Table</span>
                 </button>
               </div>
-              <button id="btnTableAddRow" class="tool-btn tool-btn-labeled" title="Add Row Below Current Table Cell"><span>+ Row</span></button>
-              <button id="btnTableDelRow" class="tool-btn tool-btn-labeled" title="Delete Current Table Row"><span>&minus; Row</span></button>
-              <button id="btnTableAddCol" class="tool-btn tool-btn-labeled" title="Add Column Right of Current Table Cell"><span>+ Col</span></button>
-              <button id="btnTableDelCol" class="tool-btn tool-btn-labeled" title="Delete Current Table Column"><span>&minus; Col</span></button>
               <button id="btnInsertImage" class="tool-btn tool-btn-labeled" title="Insert Picture from Device">
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
                   <rect x="3.5" y="4.5" width="13" height="11" rx="1.5"/>
@@ -613,6 +611,119 @@
               </button>
             </div>
             <span class="ribbon-group-label">Proofing &amp; Export</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Contextual Ribbon Panel: TABLE TOOLS (visible when cursor is inside a table) -->
+      <div id="ribbon-panel-table" class="ribbon-panel" role="tabpanel" aria-label="Table tools" hidden>
+        <div class="toolbar-scroll">
+          <!-- Rows & Columns -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button id="btnTableRowAbove" class="tool-btn tool-btn-labeled" title="Insert Row Above"><span>+ Row Above</span></button>
+              <button id="btnTableAddRow" class="tool-btn tool-btn-labeled" title="Insert Row Below"><span>+ Row Below</span></button>
+              <button id="btnTableDelRow" class="tool-btn tool-btn-labeled" title="Delete Current Row"><span>&minus; Row</span></button>
+              <button id="btnTableColLeft" class="tool-btn tool-btn-labeled" title="Insert Column Left"><span>+ Col Left</span></button>
+              <button id="btnTableAddCol" class="tool-btn tool-btn-labeled" title="Insert Column Right"><span>+ Col Right</span></button>
+              <button id="btnTableDelCol" class="tool-btn tool-btn-labeled" title="Delete Current Column"><span>&minus; Col</span></button>
+              <button id="btnTableDelete" class="tool-btn tool-btn-labeled tool-btn-danger" title="Delete Entire Table"><span>Delete Table</span></button>
+            </div>
+            <span class="ribbon-group-label">Rows &amp; Columns</span>
+          </div>
+
+          <span class="tool-sep" aria-hidden="true"></span>
+
+          <!-- Merge & Alignment -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button id="btnTableMergeRight" class="tool-btn tool-btn-labeled" title="Merge Current Cell with Right Neighbor"><span>Merge Right</span></button>
+              <button id="btnTableSplitCell" class="tool-btn tool-btn-labeled" title="Unmerge / Split Merged Cell"><span>Split Cell</span></button>
+              <select id="selectCellVAlign" class="tool-select select-layout-xs" title="Cell Vertical Alignment" aria-label="Cell Vertical Alignment">
+                <option value="top">Top</option>
+                <option value="middle">Middle</option>
+                <option value="bottom">Bottom</option>
+              </select>
+            </div>
+            <span class="ribbon-group-label">Merge &amp; Align</span>
+          </div>
+
+          <span class="tool-sep" aria-hidden="true"></span>
+
+          <!-- Shading, Borders & Row Height -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <label class="color-picker-btn" title="Cell Shading / Background Color">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                  <path d="M5 11.5 10.5 6l4 4L9 15.5H5v-4Z" stroke-linejoin="round"/>
+                </svg>
+                <span id="cellFillSwatch" class="color-bar" style="background:#f1f5f9"></span>
+                <input type="color" id="inputCellFill" value="#f1f5f9" aria-label="Cell Shading Color" />
+              </label>
+              <button id="btnClearCellFill" class="tool-btn tool-btn-sm" title="No Cell Shading" aria-label="Clear Cell Shading">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75">
+                  <path d="M5 15 15 5M5 5l10 10" stroke-linecap="round"/>
+                </svg>
+              </button>
+              <select id="selectTableBorderPreset" class="tool-select select-layout-sm" title="Table Border Style" aria-label="Table Border Style">
+                <option value="">Borders...</option>
+                <option value="all">All Borders</option>
+                <option value="thick-outer">Thick Outer Box</option>
+                <option value="outer">Outside Only</option>
+                <option value="none">No Borders</option>
+              </select>
+              <label class="ribbon-field" title="Row Height (px)">
+                <span class="ribbon-field-label">Row H</span>
+                <input type="number" id="inputRowHeightPx" class="tool-input-num" min="18" max="1200" step="4" placeholder="Auto" aria-label="Row Height in pixels" />
+              </label>
+            </div>
+            <span class="ribbon-group-label">Shading &amp; Borders</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Contextual Ribbon Panel: PICTURE FORMAT (visible when an image is tapped/selected) -->
+      <div id="ribbon-panel-picture" class="ribbon-panel" role="tabpanel" aria-label="Picture format tools" hidden>
+        <div class="toolbar-scroll">
+          <!-- Size -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="tool-btn tool-btn-labeled" data-img-pct="25" title="Resize Image to 25% Width"><span>25%</span></button>
+              <button class="tool-btn tool-btn-labeled" data-img-pct="50" title="Resize Image to 50% Width"><span>50%</span></button>
+              <button class="tool-btn tool-btn-labeled" data-img-pct="75" title="Resize Image to 75% Width"><span>75%</span></button>
+              <button class="tool-btn tool-btn-labeled" data-img-pct="100" title="Resize Image to 100% Width"><span>100%</span></button>
+              <label class="ribbon-field" title="Exact Width (px)">
+                <span class="ribbon-field-label">Width (px)</span>
+                <input type="number" id="inputImgWidthPx" class="tool-input-num" min="16" max="1200" step="4" aria-label="Image width in pixels" />
+              </label>
+              <button id="btnImgResetSize" class="tool-btn tool-btn-labeled" title="Reset to Original Size"><span>Reset</span></button>
+            </div>
+            <span class="ribbon-group-label">Size</span>
+          </div>
+
+          <span class="tool-sep" aria-hidden="true"></span>
+
+          <!-- Position & Style -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button class="tool-btn tool-btn-labeled" data-img-align="left" title="Align Picture Left"><span>Left</span></button>
+              <button class="tool-btn tool-btn-labeled" data-img-align="center" title="Center Picture"><span>Center</span></button>
+              <button class="tool-btn tool-btn-labeled" data-img-align="right" title="Align Picture Right"><span>Right</span></button>
+              <button id="btnImgBorder" class="tool-btn tool-btn-labeled" title="Toggle Picture Border"><span>Border</span></button>
+              <button id="btnImgRounded" class="tool-btn tool-btn-labeled" title="Toggle Rounded Corners"><span>Rounded</span></button>
+            </div>
+            <span class="ribbon-group-label">Align &amp; Style</span>
+          </div>
+
+          <span class="tool-sep" aria-hidden="true"></span>
+
+          <!-- Replace / Delete -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <button id="btnImgReplace" class="tool-btn tool-btn-labeled" title="Replace Picture from Device"><span>Replace</span></button>
+              <button id="btnImgDelete" class="tool-btn tool-btn-labeled tool-btn-danger" title="Delete Selected Picture"><span>Delete</span></button>
+            </div>
+            <span class="ribbon-group-label">Picture</span>
           </div>
         </div>
       </div>

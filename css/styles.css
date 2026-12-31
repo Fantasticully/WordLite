@@ -431,6 +431,53 @@ button, input, select, textarea {
   background: var(--accent);
 }
 
+.ribbon-tab-contextual {
+  color: #0369a1;
+  background: rgba(14, 165, 233, 0.1);
+  font-weight: 600;
+  margin-left: 4px;
+}
+
+.ribbon-tab-contextual:hover {
+  background: rgba(14, 165, 233, 0.18);
+  color: #0369a1;
+}
+
+.ribbon-tab-contextual.active {
+  background: var(--bg-surface);
+  color: #0284c7;
+}
+
+.ribbon-tab-contextual.active::after {
+  background: #0284c7;
+}
+
+[data-theme="dark"] .ribbon-tab-contextual {
+  color: #7dd3fc;
+  background: rgba(56, 189, 248, 0.14);
+}
+
+.tool-btn-danger:hover {
+  background: var(--danger-soft);
+  color: var(--danger);
+}
+
+.tool-input-num {
+  width: 66px;
+  height: 34px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  color: var(--text-primary);
+  font-size: 0.81rem;
+  outline: none;
+}
+
+.tool-input-num:focus {
+  border-color: var(--accent);
+}
+
 .ribbon-panel {
   background: var(--bg-surface);
 }
@@ -945,6 +992,13 @@ button, input, select, textarea {
   max-width: 100%;
   height: auto;
   border-radius: 2px;
+  cursor: pointer;
+}
+
+.doc-page img.img-selected,
+.hf-rich img.img-selected {
+  outline: 2.5px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .doc-page a {
