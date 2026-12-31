@@ -311,8 +311,10 @@
 
       const ind = getFirstChildByLocalName(pPr, 'ind');
       if (ind) {
-        const leftTwips = parseInt(ind.getAttribute('w:left') || ind.getAttribute('left') || '0', 10);
-        if (leftTwips >= 180) out.indLeftPx = Math.round(leftTwips / 15);
+        const leftTwips = parseInt(ind.getAttribute('w:left') || ind.getAttribute('left') || '0', 10) || 0;
+        const hangingTwips = parseInt(ind.getAttribute('w:hanging') || ind.getAttribute('hanging') || '0', 10) || 0;
+        const firstLineLeft = Math.max(0, leftTwips - hangingTwips);
+        if (firstLineLeft >= 180) out.indLeftPx = Math.round(firstLineLeft / 15);
       }
 
       const numPr = getFirstChildByLocalName(pPr, 'numPr');
@@ -796,6 +798,17 @@
           let hasBottomRule = false;
 
           if (pPr) {
+            // Skip empty continuous section-break carrier paragraphs (Word collapses these to 0 height)
+            const pSectPr = getFirstChildByLocalName(pPr, 'sectPr');
+            if (pSectPr && !inTableCell) {
+              const sType = getFirstChildByLocalName(pSectPr, 'type');
+              const isContinuous = sType && (sType.getAttribute('w:val') || sType.getAttribute('val')) === 'continuous';
+              const hasText = getElementsByLocalName(pNode, 't').some((t) => (t.textContent || '').trim().length > 0);
+              const hasDrawing = getElementsByLocalName(pNode, 'drawing').length > 0 || getElementsByLocalName(pNode, 'pict').length > 0;
+              if (isContinuous && !hasText && !hasDrawing) {
+                return;
+              }
+            }
             const pStyle = getFirstChildByLocalName(pPr, 'pStyle');
             if (pStyle) {
               styleId = pStyle.getAttribute('w:val') || pStyle.getAttribute('val') || null;
@@ -851,8 +864,8 @@
             pStyles.push(`margin-top:${ownPPr.spaceBeforePt !== undefined ? ownPPr.spaceBeforePt : 0}pt`);
             pStyles.push(`margin-bottom:${ownPPr.spaceAfterPt !== undefined ? ownPPr.spaceAfterPt : 0}pt`);
           } else {
-            if (mergedPPr.spaceBeforePt !== undefined) pStyles.push(`margin-top:${mergedPPr.spaceBeforePt}pt`);
-            if (mergedPPr.spaceAfterPt !== undefined) pStyles.push(`margin-bottom:${mergedPPr.spaceAfterPt}pt`);
+            pStyles.push(`margin-top:${mergedPPr.spaceBeforePt !== undefined ? mergedPPr.spaceBeforePt : 0}pt`);
+            pStyles.push(`margin-bottom:${mergedPPr.spaceAfterPt !== undefined ? mergedPPr.spaceAfterPt : 0}pt`);
           }
           if (mergedPPr.lineHeightCss) pStyles.push(`line-height:${mergedPPr.lineHeightCss}`);
 
@@ -862,6 +875,9 @@
             if (inheritedRPr.color) pStyles.push(`color:${inheritedRPr.color}`);
             if (inheritedRPr.bold === true) pStyles.push('font-weight:700');
             else pStyles.push('font-weight:400');
+          } else if (pLevelRPr.sizePt) {
+            // Preserve exact font-size on spacer/empty paragraphs (e.g. 2pt gap between tables)
+            pStyles.push(`font-size:${pLevelRPr.sizePt}pt`);
           }
 
           const inner = renderParagraphContent(pNode, inheritedRPr);
@@ -1049,8 +1065,13 @@
               }
 
               if (vMergeState === 'continue' && activeVMergeByCol[colIdx]) {
-                activeVMergeByCol[colIdx].rowspan += 1;
-                activeVMergeByCol[colIdx].endRowIdx = rIdx;
+                const origin = activeVMergeByCol[colIdx];
+                origin.rowspan += 1;
+                origin.endRowIdx = rIdx;
+                // In OOXML, a vertically merged cell's bottom border comes from its last continuation cell
+                if (tcBorders.bottom !== undefined) {
+                  origin.tcBorders.bottom = tcBorders.bottom;
+                }
                 colIdx += colspan;
                 return;
               }

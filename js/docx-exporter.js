@@ -222,7 +222,8 @@
           parts.push(`<w:rFonts w:ascii="${xmlEscape(cleanFont)}" w:hAnsi="${xmlEscape(cleanFont)}" w:cs="${xmlEscape(cleanFont)}"/>`);
         }
       }
-      if (fmt.bold) parts.push('<w:b/><w:bCs/>');
+      if (fmt.bold === true) parts.push('<w:b/><w:bCs/>');
+      else if (fmt.bold === false) parts.push('<w:b w:val="0"/><w:bCs w:val="0"/>');
       if (fmt.italic) parts.push('<w:i/><w:iCs/>');
       if (fmt.strike) parts.push('<w:strike/>');
       if (fmt.color) parts.push(`<w:color w:val="${fmt.color}"/>`);
@@ -445,8 +446,12 @@
       if (st.fontStyle === 'italic') baseFmt.italic = true;
       if (st.textDecoration && st.textDecoration.includes('underline')) baseFmt.underline = true;
 
-      const pPr = pPrParts.length ? `<w:pPr>${pPrParts.join('')}</w:pPr>` : '';
       const runs = serializeInlineNodes(el, baseFmt);
+      // Preserve font-size on empty spacer paragraphs (e.g. 2pt gap between tables) via <w:pPr><w:rPr>
+      if (!runs && baseFmt.sizeHalfPts) {
+        pPrParts.push(`<w:rPr><w:sz w:val="${baseFmt.sizeHalfPts}"/><w:szCs w:val="${baseFmt.sizeHalfPts}"/></w:rPr>`);
+      }
+      const pPr = pPrParts.length ? `<w:pPr>${pPrParts.join('')}</w:pPr>` : '';
       return `<w:p>${pPr}${runs}</w:p>`;
     }
 
@@ -512,7 +517,7 @@
       const insideV = isBorderless ? noneBdr('insideV') : '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/>';
       const cellMarXml = isHfLayout
         ? '<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>'
-        : '<w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar>';
+        : '<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar>';
 
       let xml =
         `<w:tbl><w:tblPr>` +
