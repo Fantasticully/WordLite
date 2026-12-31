@@ -921,6 +921,21 @@ button, input, select, textarea {
   margin-bottom: 0;
 }
 
+.doc-page table.word-tbl ul,
+.doc-page table.word-tbl ol {
+  margin: 0.15em 0;
+  padding-left: 1.4em;
+}
+
+.word-txbx {
+  display: inline-block;
+  vertical-align: top;
+}
+
+.word-txbx p {
+  margin: 0;
+}
+
 .doc-page th {
   background: #f1f5f9;
   font-weight: 600;

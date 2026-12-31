@@ -28,6 +28,7 @@
     pageSize: 'letter',
     orientation: 'portrait',
     margins: 'normal',
+    marginsTwips: null,
     columns: 1,
     lineSpacing: 1.15,
     spaceBefore: 0,
@@ -267,7 +268,16 @@
     const isLandscape = docLayout.orientation === 'landscape';
     const pageW = isLandscape ? sizeSpec.h : sizeSpec.w;
     const pageH = isLandscape ? sizeSpec.w : sizeSpec.h;
-    const mar = MARGIN_PRESETS_PX[docLayout.margins] || MARGIN_PRESETS_PX.normal;
+    const presetMar = MARGIN_PRESETS_PX[docLayout.margins] || MARGIN_PRESETS_PX.normal;
+    const mar = (docLayout.marginsTwips && typeof docLayout.marginsTwips.left === 'number')
+      ? {
+          top: Math.round(docLayout.marginsTwips.top / 15),
+          right: Math.round(docLayout.marginsTwips.right / 15),
+          bottom: Math.round(docLayout.marginsTwips.bottom / 15),
+          left: Math.round(docLayout.marginsTwips.left / 15),
+          label: presetMar.label
+        }
+      : presetMar;
 
     paperWrapper.style.setProperty('--page-width', `${pageW}px`);
     paperWrapper.style.setProperty('--page-min-height', `${pageH}px`);
@@ -434,6 +444,7 @@
     // Layout Tab dropdowns
     selectMargins.addEventListener('change', () => {
       docLayout.margins = selectMargins.value;
+      docLayout.marginsTwips = null;
       applyLayoutToCanvas();
       scheduleAutosave();
     });
