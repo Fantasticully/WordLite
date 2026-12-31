@@ -8,6 +8,8 @@
   'use strict';
 
   const STORAGE_KEY = 'wordlite_autosave_v2';
+  const PX_PER_CM = 96 / 2.54;       // 37.7952756 px per cm at 96 dpi
+  const TWIPS_PER_CM = 1440 / 2.54;  // 566.9291339 twips per cm (OOXML standard)
 
   // Exact 96dpi CSS pixel dimensions corresponding to Word OOXML twips (1in = 96px = 1440twips)
   const PAGE_SIZES_PX = {
@@ -732,11 +734,15 @@
     inputRowHeightPx.addEventListener('change', () => {
       const cell = getActiveTableCell();
       if (!cell) return;
+      commitImmediateHistory();
       const tr = cell.closest('tr');
-      const v = parseInt(inputRowHeightPx.value, 10);
-      if (!isNaN(v) && v >= 18) {
-        tr.style.height = `${v}px`;
-        tr.setAttribute('data-tr-height', String(v * 15));
+      const cm = parseFloat(inputRowHeightPx.value);
+      if (!isNaN(cm) && cm >= 0.4) {
+        const px = Math.round(cm * PX_PER_CM);
+        const twips = Math.round(cm * TWIPS_PER_CM);
+        tr.style.height = `${px}px`;
+        tr.setAttribute('data-tr-height', String(twips));
+        inputRowHeightPx.value = cm.toFixed(2);
       } else {
         tr.style.height = '';
         tr.removeAttribute('data-tr-height');
@@ -749,23 +755,31 @@
     inputColWidthPx.addEventListener('change', () => {
       const cell = getActiveTableCell();
       if (!cell) return;
+      commitImmediateHistory();
       const tbl = cell.closest('table');
       const tr = cell.closest('tr');
       const colIndex = Array.from(tr.children).indexOf(cell);
-      const v = parseInt(inputColWidthPx.value, 10);
-      if (!isNaN(v) && v >= 24) {
+      const cm = parseFloat(inputColWidthPx.value);
+      if (!isNaN(cm) && cm >= 0.5) {
+        const px = Math.round(cm * PX_PER_CM);
+        const twips = Math.round(cm * TWIPS_PER_CM);
         const tblW = tbl.clientWidth || 600;
-        const pct = Math.min(95, Math.max(4, (v / tblW) * 100));
+        const pct = Math.min(95, Math.max(4, (px / tblW) * 100));
         const colgroup = tbl.querySelector(':scope > colgroup');
         if (colgroup && colgroup.children[colIndex]) {
           colgroup.children[colIndex].style.width = `${pct.toFixed(2)}%`;
         } else {
           tbl.querySelectorAll('tr').forEach((row) => {
-            if (row.children[colIndex]) row.children[colIndex].style.width = `${v}px`;
+            if (row.children[colIndex]) row.children[colIndex].style.width = `${px}px`;
           });
         }
+        tbl.querySelectorAll('tr').forEach((row) => {
+          if (row.children[colIndex]) row.children[colIndex].setAttribute('data-tc-w', String(twips));
+        });
+        inputColWidthPx.value = cm.toFixed(2);
       } else {
         cell.style.width = '';
+        cell.removeAttribute('data-tc-w');
       }
       commitImmediateHistory();
       scheduleAutosave(true);
@@ -774,24 +788,28 @@
     document.getElementById('btnTableDistRows').addEventListener('click', () => {
       const cell = getActiveTableCell();
       if (!cell) return;
+      commitImmediateHistory();
       const tbl = cell.closest('table');
       const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr, :scope > tr'));
       if (!rows.length) return;
       const totalH = rows.reduce((sum, r) => sum + (r.getBoundingClientRect().height || 32), 0);
-      const avgH = Math.max(24, Math.round(totalH / rows.length));
+      const avgPx = Math.max(24, Math.round(totalH / rows.length));
+      const avgCm = (avgPx / PX_PER_CM).toFixed(2);
+      const avgTwips = Math.round((avgPx / PX_PER_CM) * TWIPS_PER_CM);
       rows.forEach((r) => {
-        r.style.height = `${avgH}px`;
-        r.setAttribute('data-tr-height', String(avgH * 15));
+        r.style.height = `${avgPx}px`;
+        r.setAttribute('data-tr-height', String(avgTwips));
       });
-      inputRowHeightPx.value = avgH;
+      inputRowHeightPx.value = avgCm;
       commitImmediateHistory();
       scheduleAutosave(true);
-      showToast(`Distributed rows evenly (${avgH}px)`);
+      showToast(`Distributed rows evenly (${avgCm} cm)`);
     });
 
     document.getElementById('btnTableDistCols').addEventListener('click', () => {
       const cell = getActiveTableCell();
       if (!cell) return;
+      commitImmediateHistory();
       const tbl = cell.closest('table');
       const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr, :scope > tr'));
       const maxCols = rows.reduce((max, r) => {
@@ -810,11 +828,17 @@
       tbl.insertBefore(colgroup, tbl.firstChild);
       tbl.style.width = '100%';
       tbl.style.tableLayout = 'fixed';
-      tbl.querySelectorAll('td, th').forEach((c) => { c.style.width = ''; });
-      inputColWidthPx.value = Math.round((tbl.clientWidth || 600) / maxCols);
+      const evenPx = (tbl.clientWidth || 600) / maxCols;
+      const evenCm = (evenPx / PX_PER_CM).toFixed(2);
+      const evenTwips = Math.round((evenPx / PX_PER_CM) * TWIPS_PER_CM);
+      tbl.querySelectorAll('td, th').forEach((c) => {
+        c.style.width = '';
+        c.setAttribute('data-tc-w', String(evenTwips));
+      });
+      inputColWidthPx.value = evenCm;
       commitImmediateHistory();
       scheduleAutosave(true);
-      showToast(`Distributed ${maxCols} columns evenly`);
+      showToast(`Distributed ${maxCols} columns evenly (${evenCm} cm)`);
     });
 
     // Microsoft Word 9-Position Cell Alignment Grid
@@ -1487,7 +1511,8 @@
       selectedImage.classList.add('img-selected');
       tabPictureTools.hidden = false;
       const wInput = document.getElementById('inputImgWidthPx');
-      wInput.value = Math.round(selectedImage.clientWidth || parseFloat(selectedImage.style.width) || 200);
+      const wPx = selectedImage.clientWidth || parseFloat(selectedImage.style.width) || 200;
+      wInput.value = (wPx / PX_PER_CM).toFixed(2);
       document.getElementById('btnImgBorder').classList.toggle('active', Boolean(selectedImage.style.border && selectedImage.style.border !== 'none'));
       document.getElementById('btnImgRounded').classList.toggle('active', selectedImage.style.borderRadius === '8px');
       activateRibbonTab('picture');
@@ -1521,9 +1546,21 @@
         b.classList.toggle('active', b.dataset.cellValign === vAlign && b.dataset.cellHalign === hAlign);
       });
       const rhInput = document.getElementById('inputRowHeightPx');
-      rhInput.value = tr && tr.style.height ? Math.round(parseFloat(tr.style.height)) : Math.round(tr ? tr.getBoundingClientRect().height : 0) || '';
+      const exactTrTwips = tr ? parseInt(tr.getAttribute('data-tr-height') || '0', 10) : 0;
+      if (exactTrTwips > 0) {
+        rhInput.value = (exactTrTwips / TWIPS_PER_CM).toFixed(2);
+      } else {
+        const hPx = tr && tr.style.height ? parseFloat(tr.style.height) : (tr ? tr.getBoundingClientRect().height : 0);
+        rhInput.value = hPx > 0 ? (hPx / PX_PER_CM).toFixed(2) : '';
+      }
       const cwInput = document.getElementById('inputColWidthPx');
-      cwInput.value = Math.round(inTableCell.getBoundingClientRect().width) || '';
+      const exactTcTwips = parseInt(inTableCell.getAttribute('data-tc-w') || '0', 10);
+      if (exactTcTwips > 0) {
+        cwInput.value = (exactTcTwips / TWIPS_PER_CM).toFixed(2);
+      } else {
+        const wPx = inTableCell.getBoundingClientRect().width;
+        cwInput.value = wPx > 0 ? (wPx / PX_PER_CM).toFixed(2) : '';
+      }
       if (!wasInTable && !selectedImage) {
         activateRibbonTab('table');
       }
@@ -1583,7 +1620,7 @@
         const targetPx = Math.max(24, Math.round((containerW * pct) / 100));
         selectedImage.style.width = `${targetPx}px`;
         selectedImage.style.height = 'auto';
-        document.getElementById('inputImgWidthPx').value = targetPx;
+        document.getElementById('inputImgWidthPx').value = (targetPx / PX_PER_CM).toFixed(2);
         syncHfIfNeeded(selectedImage);
         scheduleAutosave();
       });
@@ -1591,20 +1628,25 @@
 
     document.getElementById('inputImgWidthPx').addEventListener('change', (e) => {
       if (!selectedImage) return;
-      const px = Math.max(16, Math.min(1200, parseInt(e.target.value, 10) || 100));
+      commitImmediateHistory();
+      const cm = Math.max(0.4, Math.min(30, parseFloat(e.target.value) || 4));
+      const px = Math.round(cm * PX_PER_CM);
       selectedImage.style.width = `${px}px`;
       selectedImage.style.height = 'auto';
+      e.target.value = cm.toFixed(2);
       syncHfIfNeeded(selectedImage);
-      scheduleAutosave();
+      scheduleAutosave(true);
     });
 
     document.getElementById('btnImgResetSize').addEventListener('click', () => {
       if (!selectedImage) return;
+      commitImmediateHistory();
       selectedImage.style.width = '';
       selectedImage.style.height = 'auto';
-      document.getElementById('inputImgWidthPx').value = Math.round(selectedImage.clientWidth || selectedImage.naturalWidth || 200);
+      const wPx = selectedImage.clientWidth || selectedImage.naturalWidth || 200;
+      document.getElementById('inputImgWidthPx').value = (wPx / PX_PER_CM).toFixed(2);
       syncHfIfNeeded(selectedImage);
-      scheduleAutosave();
+      scheduleAutosave(true);
     });
 
     document.querySelectorAll('[data-img-align]').forEach((btn) => {

@@ -658,13 +658,13 @@
                 <option value="window">AutoFit Window</option>
                 <option value="fixed">Fixed Column Width</option>
               </select>
-              <label class="ribbon-field" title="Row Height (px)">
-                <span class="ribbon-field-label">Height</span>
-                <input type="number" id="inputRowHeightPx" class="tool-input-num" min="18" max="1200" step="4" placeholder="Auto" aria-label="Row Height in pixels" />
+              <label class="ribbon-field" title="Row Height (cm)">
+                <span class="ribbon-field-label">Height (cm)</span>
+                <input type="number" id="inputRowHeightPx" class="tool-input-num" min="0.4" max="40" step="0.1" placeholder="Auto" aria-label="Row Height in cm" />
               </label>
-              <label class="ribbon-field" title="Column Width (px)">
-                <span class="ribbon-field-label">Width</span>
-                <input type="number" id="inputColWidthPx" class="tool-input-num" min="24" max="1000" step="4" placeholder="Auto" aria-label="Column Width in pixels" />
+              <label class="ribbon-field" title="Column Width (cm)">
+                <span class="ribbon-field-label">Width (cm)</span>
+                <input type="number" id="inputColWidthPx" class="tool-input-num" min="0.5" max="30" step="0.1" placeholder="Auto" aria-label="Column Width in cm" />
               </label>
               <button id="btnTableDistRows" class="tool-btn tool-btn-labeled" title="Distribute Rows Evenly (Average Height)"><span>Avg Height</span></button>
               <button id="btnTableDistCols" class="tool-btn tool-btn-labeled" title="Distribute Columns Evenly (Average Width)"><span>Avg Width</span></button>
@@ -732,9 +732,9 @@
               <button class="tool-btn tool-btn-labeled" data-img-pct="50" title="Resize Image to 50% Width"><span>50%</span></button>
               <button class="tool-btn tool-btn-labeled" data-img-pct="75" title="Resize Image to 75% Width"><span>75%</span></button>
               <button class="tool-btn tool-btn-labeled" data-img-pct="100" title="Resize Image to 100% Width"><span>100%</span></button>
-              <label class="ribbon-field" title="Exact Width (px)">
-                <span class="ribbon-field-label">Width (px)</span>
-                <input type="number" id="inputImgWidthPx" class="tool-input-num" min="16" max="1200" step="4" aria-label="Image width in pixels" />
+              <label class="ribbon-field" title="Exact Width (cm)">
+                <span class="ribbon-field-label">Width (cm)</span>
+                <input type="number" id="inputImgWidthPx" class="tool-input-num" min="0.4" max="30" step="0.1" aria-label="Image width in cm" />
               </label>
               <button id="btnImgResetSize" class="tool-btn tool-btn-labeled" title="Reset to Original Size"><span>Reset</span></button>
             </div>

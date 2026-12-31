@@ -1188,6 +1188,7 @@
               const attrs = [];
               if (cell.colspan > 1) attrs.push(`colspan="${cell.colspan}"`);
               if (cell.rowspan > 1) attrs.push(`rowspan="${cell.rowspan}"`);
+              if (cell.tcWTwips) attrs.push(`data-tc-w="${cell.tcWTwips}"`);
               if (cellStyles.length) attrs.push(`style="${cellStyles.join(';')}"`);
               const attrStr = attrs.length ? ' ' + attrs.join(' ') : '';
 

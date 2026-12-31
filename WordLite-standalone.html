@@ -2611,13 +2611,13 @@ button, input, select, textarea {
                 <option value="window">AutoFit Window</option>
                 <option value="fixed">Fixed Column Width</option>
               </select>
-              <label class="ribbon-field" title="Row Height (px)">
-                <span class="ribbon-field-label">Height</span>
-                <input type="number" id="inputRowHeightPx" class="tool-input-num" min="18" max="1200" step="4" placeholder="Auto" aria-label="Row Height in pixels" />
+              <label class="ribbon-field" title="Row Height (cm)">
+                <span class="ribbon-field-label">Height (cm)</span>
+                <input type="number" id="inputRowHeightPx" class="tool-input-num" min="0.4" max="40" step="0.1" placeholder="Auto" aria-label="Row Height in cm" />
               </label>
-              <label class="ribbon-field" title="Column Width (px)">
-                <span class="ribbon-field-label">Width</span>
-                <input type="number" id="inputColWidthPx" class="tool-input-num" min="24" max="1000" step="4" placeholder="Auto" aria-label="Column Width in pixels" />
+              <label class="ribbon-field" title="Column Width (cm)">
+                <span class="ribbon-field-label">Width (cm)</span>
+                <input type="number" id="inputColWidthPx" class="tool-input-num" min="0.5" max="30" step="0.1" placeholder="Auto" aria-label="Column Width in cm" />
               </label>
               <button id="btnTableDistRows" class="tool-btn tool-btn-labeled" title="Distribute Rows Evenly (Average Height)"><span>Avg Height</span></button>
               <button id="btnTableDistCols" class="tool-btn tool-btn-labeled" title="Distribute Columns Evenly (Average Width)"><span>Avg Width</span></button>
@@ -2685,9 +2685,9 @@ button, input, select, textarea {
               <button class="tool-btn tool-btn-labeled" data-img-pct="50" title="Resize Image to 50% Width"><span>50%</span></button>
               <button class="tool-btn tool-btn-labeled" data-img-pct="75" title="Resize Image to 75% Width"><span>75%</span></button>
               <button class="tool-btn tool-btn-labeled" data-img-pct="100" title="Resize Image to 100% Width"><span>100%</span></button>
-              <label class="ribbon-field" title="Exact Width (px)">
-                <span class="ribbon-field-label">Width (px)</span>
-                <input type="number" id="inputImgWidthPx" class="tool-input-num" min="16" max="1200" step="4" aria-label="Image width in pixels" />
+              <label class="ribbon-field" title="Exact Width (cm)">
+                <span class="ribbon-field-label">Width (cm)</span>
+                <input type="number" id="inputImgWidthPx" class="tool-input-num" min="0.4" max="30" step="0.1" aria-label="Image width in cm" />
               </label>
               <button id="btnImgResetSize" class="tool-btn tool-btn-labeled" title="Reset to Original Size"><span>Reset</span></button>
             </div>
@@ -4124,6 +4124,7 @@ button, input, select, textarea {
               const attrs = [];
               if (cell.colspan > 1) attrs.push(`colspan="${cell.colspan}"`);
               if (cell.rowspan > 1) attrs.push(`rowspan="${cell.rowspan}"`);
+              if (cell.tcWTwips) attrs.push(`data-tc-w="${cell.tcWTwips}"`);
               if (cellStyles.length) attrs.push(`style="${cellStyles.join(';')}"`);
               const attrStr = attrs.length ? ' ' + attrs.join(' ') : '';
 
@@ -6069,6 +6070,8 @@ button, input, select, textarea {
   'use strict';
 
   const STORAGE_KEY = 'wordlite_autosave_v2';
+  const PX_PER_CM = 96 / 2.54;       // 37.7952756 px per cm at 96 dpi
+  const TWIPS_PER_CM = 1440 / 2.54;  // 566.9291339 twips per cm (OOXML standard)
 
   // Exact 96dpi CSS pixel dimensions corresponding to Word OOXML twips (1in = 96px = 1440twips)
   const PAGE_SIZES_PX = {
@@ -6793,11 +6796,15 @@ button, input, select, textarea {
     inputRowHeightPx.addEventListener('change', () => {
       const cell = getActiveTableCell();
       if (!cell) return;
+      commitImmediateHistory();
       const tr = cell.closest('tr');
-      const v = parseInt(inputRowHeightPx.value, 10);
-      if (!isNaN(v) && v >= 18) {
-        tr.style.height = `${v}px`;
-        tr.setAttribute('data-tr-height', String(v * 15));
+      const cm = parseFloat(inputRowHeightPx.value);
+      if (!isNaN(cm) && cm >= 0.4) {
+        const px = Math.round(cm * PX_PER_CM);
+        const twips = Math.round(cm * TWIPS_PER_CM);
+        tr.style.height = `${px}px`;
+        tr.setAttribute('data-tr-height', String(twips));
+        inputRowHeightPx.value = cm.toFixed(2);
       } else {
         tr.style.height = '';
         tr.removeAttribute('data-tr-height');
@@ -6810,23 +6817,31 @@ button, input, select, textarea {
     inputColWidthPx.addEventListener('change', () => {
       const cell = getActiveTableCell();
       if (!cell) return;
+      commitImmediateHistory();
       const tbl = cell.closest('table');
       const tr = cell.closest('tr');
       const colIndex = Array.from(tr.children).indexOf(cell);
-      const v = parseInt(inputColWidthPx.value, 10);
-      if (!isNaN(v) && v >= 24) {
+      const cm = parseFloat(inputColWidthPx.value);
+      if (!isNaN(cm) && cm >= 0.5) {
+        const px = Math.round(cm * PX_PER_CM);
+        const twips = Math.round(cm * TWIPS_PER_CM);
         const tblW = tbl.clientWidth || 600;
-        const pct = Math.min(95, Math.max(4, (v / tblW) * 100));
+        const pct = Math.min(95, Math.max(4, (px / tblW) * 100));
         const colgroup = tbl.querySelector(':scope > colgroup');
         if (colgroup && colgroup.children[colIndex]) {
           colgroup.children[colIndex].style.width = `${pct.toFixed(2)}%`;
         } else {
           tbl.querySelectorAll('tr').forEach((row) => {
-            if (row.children[colIndex]) row.children[colIndex].style.width = `${v}px`;
+            if (row.children[colIndex]) row.children[colIndex].style.width = `${px}px`;
           });
         }
+        tbl.querySelectorAll('tr').forEach((row) => {
+          if (row.children[colIndex]) row.children[colIndex].setAttribute('data-tc-w', String(twips));
+        });
+        inputColWidthPx.value = cm.toFixed(2);
       } else {
         cell.style.width = '';
+        cell.removeAttribute('data-tc-w');
       }
       commitImmediateHistory();
       scheduleAutosave(true);
@@ -6835,24 +6850,28 @@ button, input, select, textarea {
     document.getElementById('btnTableDistRows').addEventListener('click', () => {
       const cell = getActiveTableCell();
       if (!cell) return;
+      commitImmediateHistory();
       const tbl = cell.closest('table');
       const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr, :scope > tr'));
       if (!rows.length) return;
       const totalH = rows.reduce((sum, r) => sum + (r.getBoundingClientRect().height || 32), 0);
-      const avgH = Math.max(24, Math.round(totalH / rows.length));
+      const avgPx = Math.max(24, Math.round(totalH / rows.length));
+      const avgCm = (avgPx / PX_PER_CM).toFixed(2);
+      const avgTwips = Math.round((avgPx / PX_PER_CM) * TWIPS_PER_CM);
       rows.forEach((r) => {
-        r.style.height = `${avgH}px`;
-        r.setAttribute('data-tr-height', String(avgH * 15));
+        r.style.height = `${avgPx}px`;
+        r.setAttribute('data-tr-height', String(avgTwips));
       });
-      inputRowHeightPx.value = avgH;
+      inputRowHeightPx.value = avgCm;
       commitImmediateHistory();
       scheduleAutosave(true);
-      showToast(`Distributed rows evenly (${avgH}px)`);
+      showToast(`Distributed rows evenly (${avgCm} cm)`);
     });
 
     document.getElementById('btnTableDistCols').addEventListener('click', () => {
       const cell = getActiveTableCell();
       if (!cell) return;
+      commitImmediateHistory();
       const tbl = cell.closest('table');
       const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr, :scope > tr'));
       const maxCols = rows.reduce((max, r) => {
@@ -6871,11 +6890,17 @@ button, input, select, textarea {
       tbl.insertBefore(colgroup, tbl.firstChild);
       tbl.style.width = '100%';
       tbl.style.tableLayout = 'fixed';
-      tbl.querySelectorAll('td, th').forEach((c) => { c.style.width = ''; });
-      inputColWidthPx.value = Math.round((tbl.clientWidth || 600) / maxCols);
+      const evenPx = (tbl.clientWidth || 600) / maxCols;
+      const evenCm = (evenPx / PX_PER_CM).toFixed(2);
+      const evenTwips = Math.round((evenPx / PX_PER_CM) * TWIPS_PER_CM);
+      tbl.querySelectorAll('td, th').forEach((c) => {
+        c.style.width = '';
+        c.setAttribute('data-tc-w', String(evenTwips));
+      });
+      inputColWidthPx.value = evenCm;
       commitImmediateHistory();
       scheduleAutosave(true);
-      showToast(`Distributed ${maxCols} columns evenly`);
+      showToast(`Distributed ${maxCols} columns evenly (${evenCm} cm)`);
     });
 
     // Microsoft Word 9-Position Cell Alignment Grid
@@ -7548,7 +7573,8 @@ button, input, select, textarea {
       selectedImage.classList.add('img-selected');
       tabPictureTools.hidden = false;
       const wInput = document.getElementById('inputImgWidthPx');
-      wInput.value = Math.round(selectedImage.clientWidth || parseFloat(selectedImage.style.width) || 200);
+      const wPx = selectedImage.clientWidth || parseFloat(selectedImage.style.width) || 200;
+      wInput.value = (wPx / PX_PER_CM).toFixed(2);
       document.getElementById('btnImgBorder').classList.toggle('active', Boolean(selectedImage.style.border && selectedImage.style.border !== 'none'));
       document.getElementById('btnImgRounded').classList.toggle('active', selectedImage.style.borderRadius === '8px');
       activateRibbonTab('picture');
@@ -7582,9 +7608,21 @@ button, input, select, textarea {
         b.classList.toggle('active', b.dataset.cellValign === vAlign && b.dataset.cellHalign === hAlign);
       });
       const rhInput = document.getElementById('inputRowHeightPx');
-      rhInput.value = tr && tr.style.height ? Math.round(parseFloat(tr.style.height)) : Math.round(tr ? tr.getBoundingClientRect().height : 0) || '';
+      const exactTrTwips = tr ? parseInt(tr.getAttribute('data-tr-height') || '0', 10) : 0;
+      if (exactTrTwips > 0) {
+        rhInput.value = (exactTrTwips / TWIPS_PER_CM).toFixed(2);
+      } else {
+        const hPx = tr && tr.style.height ? parseFloat(tr.style.height) : (tr ? tr.getBoundingClientRect().height : 0);
+        rhInput.value = hPx > 0 ? (hPx / PX_PER_CM).toFixed(2) : '';
+      }
       const cwInput = document.getElementById('inputColWidthPx');
-      cwInput.value = Math.round(inTableCell.getBoundingClientRect().width) || '';
+      const exactTcTwips = parseInt(inTableCell.getAttribute('data-tc-w') || '0', 10);
+      if (exactTcTwips > 0) {
+        cwInput.value = (exactTcTwips / TWIPS_PER_CM).toFixed(2);
+      } else {
+        const wPx = inTableCell.getBoundingClientRect().width;
+        cwInput.value = wPx > 0 ? (wPx / PX_PER_CM).toFixed(2) : '';
+      }
       if (!wasInTable && !selectedImage) {
         activateRibbonTab('table');
       }
@@ -7644,7 +7682,7 @@ button, input, select, textarea {
         const targetPx = Math.max(24, Math.round((containerW * pct) / 100));
         selectedImage.style.width = `${targetPx}px`;
         selectedImage.style.height = 'auto';
-        document.getElementById('inputImgWidthPx').value = targetPx;
+        document.getElementById('inputImgWidthPx').value = (targetPx / PX_PER_CM).toFixed(2);
         syncHfIfNeeded(selectedImage);
         scheduleAutosave();
       });
@@ -7652,20 +7690,25 @@ button, input, select, textarea {
 
     document.getElementById('inputImgWidthPx').addEventListener('change', (e) => {
       if (!selectedImage) return;
-      const px = Math.max(16, Math.min(1200, parseInt(e.target.value, 10) || 100));
+      commitImmediateHistory();
+      const cm = Math.max(0.4, Math.min(30, parseFloat(e.target.value) || 4));
+      const px = Math.round(cm * PX_PER_CM);
       selectedImage.style.width = `${px}px`;
       selectedImage.style.height = 'auto';
+      e.target.value = cm.toFixed(2);
       syncHfIfNeeded(selectedImage);
-      scheduleAutosave();
+      scheduleAutosave(true);
     });
 
     document.getElementById('btnImgResetSize').addEventListener('click', () => {
       if (!selectedImage) return;
+      commitImmediateHistory();
       selectedImage.style.width = '';
       selectedImage.style.height = 'auto';
-      document.getElementById('inputImgWidthPx').value = Math.round(selectedImage.clientWidth || selectedImage.naturalWidth || 200);
+      const wPx = selectedImage.clientWidth || selectedImage.naturalWidth || 200;
+      document.getElementById('inputImgWidthPx').value = (wPx / PX_PER_CM).toFixed(2);
       syncHfIfNeeded(selectedImage);
-      scheduleAutosave();
+      scheduleAutosave(true);
     });
 
     document.querySelectorAll('[data-img-align]').forEach((btn) => {
