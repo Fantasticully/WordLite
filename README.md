@@ -31,6 +31,14 @@ Exported `.docx` files follow strict OOXML (`WordprocessingML`) schema ordering 
 
 ## Run Locally
 
+### Option 1: Standalone Single File (No Clone Needed)
+
+Download **[WordLite-standalone.html](WordLite-standalone.html)** (click the file on GitHub and use **Download raw file**) and double-click it to open directly in any modern browser. All HTML, CSS, and JavaScript are bundled inside that single file.
+
+> Note: Opening and exporting `.docx` / `.odt` files loads [JSZip](https://stuk.github.io/jszip/) from jsDelivr CDN, so an internet connection is needed for ZIP-based formats; editing, `.doc`, `.rtf`, `.html`, `.txt`, and Print/PDF work fully offline.
+
+### Option 2: Full Repository
+
 Open [index.html](index.html) directly in any modern browser, or serve the folder locally:
 
 ```bash
@@ -72,6 +80,7 @@ WordLite/
 ├── .nojekyll
 ├── LICENSE
 ├── README.md
+├── WordLite-standalone.html
 └── index.html
 ```
 
