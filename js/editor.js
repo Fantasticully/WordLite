@@ -1,0 +1,990 @@
+/**
+ * WordLite Main Editor Controller
+ * Wires Microsoft Word-style tabbed ribbon (Home, Import & Insert, Layout, Review),
+ * formatting controls, file open/merge/drag-drop, Word-compatible layout engine,
+ * download/export, floating selection toolbar, zoom, dark mode, autosave, and comments.
+ */
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'wordlite_autosave_v2';
+
+  // Exact 96dpi CSS pixel dimensions corresponding to Word OOXML twips (1in = 96px = 1440twips)
+  const PAGE_SIZES_PX = {
+    letter:    { w: 816, h: 1056, label: 'Letter' },
+    a4:        { w: 794, h: 1123, label: 'A4' },
+    legal:     { w: 816, h: 1344, label: 'Legal' },
+    executive: { w: 696, h: 1008, label: 'Executive' }
+  };
+
+  const MARGIN_PRESETS_PX = {
+    normal:   { top: 96, right: 96,  bottom: 96, left: 96,  label: 'Normal' },
+    narrow:   { top: 48, right: 48,  bottom: 48, left: 48,  label: 'Narrow' },
+    moderate: { top: 96, right: 72,  bottom: 96, left: 72,  label: 'Moderate' },
+    wide:     { top: 96, right: 192, bottom: 96, left: 192, label: 'Wide' }
+  };
+
+  const DEFAULT_LAYOUT = {
+    pageSize: 'letter',
+    orientation: 'portrait',
+    margins: 'normal',
+    columns: 1,
+    lineSpacing: 1.15,
+    spaceBefore: 0,
+    spaceAfter: 8,
+    headerText: '',
+    footerText: ''
+  };
+
+  const SAMPLE_DOC_HTML = `
+    <h1 style="text-align:left"><span style="color:#1e3a8a">Quarterly Product Roadmap</span></h1>
+    <p><span style="color:#475569;font-size:10pt">Prepared by Product Team &middot; Editable Word Document Sample</span></p>
+    <p>Welcome to <strong>WordLite</strong> — a responsive, browser-based Microsoft Word document viewer and editor built with pure HTML, CSS, and JavaScript. You can <span class="doc-comment-anchor" data-comment-id="c-sample-1">open any existing .docx, .doc, .rtf, .odt, or .txt file</span> directly from your computer, tablet, or phone, customize page layout (margins, orientation, size, columns, headers &amp; footers), add comments, and download as a Word-compatible <strong>.docx</strong> file.</p>
+    <h2>Key Capabilities</h2>
+    <ul>
+      <li><strong>Word-Style Ribbon:</strong> Switch between <em>Home</em>, <em>Import &amp; Insert</em>, <em>Layout</em>, and <em>Review</em> tabs just like Microsoft Word.</li>
+      <li><strong>Zero-Distortion .docx Export:</strong> Page size, margins, orientation, columns, headers, footers, fixed-grid tables, images, and comments export to standards-compliant OOXML.</li>
+      <li><strong>Review &amp; Comments:</strong> Select any text to attach an anchored comment, reply in threads, and resolve feedback.</li>
+    </ul>
+    <h2>Milestone Overview</h2>
+    <table>
+      <tbody>
+        <tr>
+          <th>Phase</th>
+          <th>Deliverable</th>
+          <th>Status</th>
+        </tr>
+        <tr>
+          <td><p>Phase 1</p></td>
+          <td><p>Responsive Word Viewer &amp; Core Formatting</p></td>
+          <td><p><span style="color:#15803d"><strong>Completed</strong></span></p></td>
+        </tr>
+        <tr>
+          <td><p>Phase 2</p></td>
+          <td><p><span class="doc-comment-anchor" data-comment-id="c-sample-2">Import &amp; Layout Ribbon + Native OOXML Export</span></p></td>
+          <td><p><span style="color:#1d4ed8"><strong>Ready for Review</strong></span></p></td>
+        </tr>
+      </tbody>
+    </table>
+    <blockquote>Tip: Use the <strong>Layout</strong> tab to adjust margins, orientation, or columns, or use <strong>Import &amp; Insert</strong> to merge another Word file directly into this document.</blockquote>
+  `;
+
+  const SAMPLE_COMMENTS = [
+    {
+      id: 'c-sample-1',
+      author: 'Alex Chen',
+      createdAt: new Date(Date.now() - 1000 * 60 * 42).toISOString(),
+      text: 'All file parsing happens locally in the browser — no documents are uploaded to an external server.',
+      quote: 'open any existing .docx, .doc, .rtf, .odt, or .txt file',
+      resolved: false,
+      replies: [
+        {
+          id: 'r-sample-1',
+          author: 'Reviewer',
+          createdAt: new Date(Date.now() - 1000 * 60 * 18).toISOString(),
+          text: 'Great for privacy and works smoothly on mobile and tablet too!'
+        }
+      ]
+    },
+    {
+      id: 'c-sample-2',
+      author: 'Maya Lin',
+      createdAt: new Date(Date.now() - 1000 * 60 * 12).toISOString(),
+      text: 'When downloaded as .docx, both the page layout and these comments are written as native OOXML so Microsoft Word opens them cleanly.',
+      quote: 'Import & Layout Ribbon + Native OOXML Export',
+      resolved: false,
+      replies: []
+    }
+  ];
+
+  // DOM References
+  const editorEl = document.getElementById('editor');
+  const docTitleInput = document.getElementById('docTitleInput');
+  const fileFormatBadge = document.getElementById('fileFormatBadge');
+  const saveStatusEl = document.getElementById('saveStatus');
+  const fileInput = document.getElementById('fileInput');
+  const mergeFileInput = document.getElementById('mergeFileInput');
+  const imageInsertInput = document.getElementById('imageInsertInput');
+  const downloadMenuBtn = document.getElementById('btnDownloadMenu');
+  const downloadDropdown = document.getElementById('downloadDropdown');
+  const floatingToolbar = document.getElementById('floatingToolbar');
+  const dropOverlay = document.getElementById('dropOverlay');
+  const docInfoBanner = document.getElementById('docInfoBanner');
+  const docInfoBannerText = document.getElementById('docInfoBannerText');
+  const paperWrapper = document.getElementById('paperWrapper');
+  const zoomLabel = document.getElementById('zoomLabel');
+  const statLayoutSummary = document.getElementById('statLayoutSummary');
+
+  const docHeaderArea = document.getElementById('docHeaderArea');
+  const docHeaderInput = document.getElementById('docHeaderInput');
+  const docFooterArea = document.getElementById('docFooterArea');
+  const docFooterInput = document.getElementById('docFooterInput');
+
+  const selectBlockStyle = document.getElementById('selectBlockStyle');
+  const selectFontFamily = document.getElementById('selectFontFamily');
+  const selectFontSize = document.getElementById('selectFontSize');
+  const inputTextColor = document.getElementById('inputTextColor');
+  const textColorSwatch = document.getElementById('textColorSwatch');
+  const inputHighlightColor = document.getElementById('inputHighlightColor');
+  const highlightColorSwatch = document.getElementById('highlightColorSwatch');
+
+  // Layout ribbon controls
+  const selectMargins = document.getElementById('selectMargins');
+  const selectOrientation = document.getElementById('selectOrientation');
+  const selectPageSize = document.getElementById('selectPageSize');
+  const selectColumns = document.getElementById('selectColumns');
+  const selectLineSpacing = document.getElementById('selectLineSpacing');
+  const selectSpaceBefore = document.getElementById('selectSpaceBefore');
+  const selectSpaceAfter = document.getElementById('selectSpaceAfter');
+  const selectTableDims = document.getElementById('selectTableDims');
+
+  let docLayout = { ...DEFAULT_LAYOUT };
+  let savedSelectionRange = null;
+  let currentZoom = 100;
+  let autosaveTimer = null;
+
+  // Initialize Comments Manager
+  const commentsManager = new window.WordLiteComments({
+    editorEl,
+    sidebarEl: document.getElementById('commentsSidebar'),
+    backdropEl: document.getElementById('commentsBackdrop'),
+    listEl: document.getElementById('commentsList'),
+    composerEl: document.getElementById('commentComposer'),
+    composerQuoteEl: document.getElementById('composerQuote'),
+    composerTextarea: document.getElementById('composerTextarea'),
+    authorInput: document.getElementById('commentAuthorInput'),
+    countBadgeEl: document.getElementById('commentCountBadge'),
+    toggleBtnEl: document.getElementById('btnToggleComments'),
+    onChange: scheduleAutosave,
+    onToast: showToast
+  });
+
+  /* ========================================================================
+     Initialization & Autosave
+     ======================================================================== */
+  function init() {
+    initTheme();
+    try {
+      document.execCommand('styleWithCSS', false, true);
+    } catch (_e) {}
+
+    const restored = restoreAutosave();
+    if (!restored) {
+      loadSampleDocument(false);
+    }
+
+    bindRibbonTabs();
+    bindHeaderActions();
+    bindToolbarActions();
+    bindImportAndLayoutActions();
+    bindSelectionAndFloatingBar();
+    bindDragAndDrop();
+    bindKeyboardShortcuts();
+    bindZoomControls();
+    applyLayoutToCanvas();
+    updateDocumentStats();
+  }
+
+  function loadSampleDocument(notify) {
+    docTitleInput.value = 'Quarterly Product Roadmap';
+    fileFormatBadge.textContent = '.docx';
+    editorEl.innerHTML = SAMPLE_DOC_HTML.trim();
+    docLayout = { ...DEFAULT_LAYOUT };
+    applyLayoutToCanvas();
+    commentsManager.setComments(JSON.parse(JSON.stringify(SAMPLE_COMMENTS)));
+    hideBanner();
+    updateDocumentStats();
+    scheduleAutosave();
+    if (notify) showToast('Sample document loaded');
+  }
+
+  function scheduleAutosave() {
+    saveStatusEl.textContent = 'Saving...';
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(() => {
+      try {
+        const payload = {
+          title: docTitleInput.value,
+          format: fileFormatBadge.textContent,
+          html: editorEl.innerHTML,
+          comments: commentsManager.getComments(),
+          layout: docLayout
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+        saveStatusEl.textContent = 'Saved';
+      } catch (_e) {
+        saveStatusEl.textContent = 'Unsaved';
+      }
+    }, 450);
+  }
+
+  function restoreAutosave() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      const data = JSON.parse(raw);
+      if (!data || typeof data.html !== 'string') return false;
+      docTitleInput.value = data.title || 'Untitled Document';
+      fileFormatBadge.textContent = data.format || '.docx';
+      editorEl.innerHTML = data.html || '<p><br></p>';
+      docLayout = Object.assign({ ...DEFAULT_LAYOUT }, data.layout || {});
+      commentsManager.setComments(Array.isArray(data.comments) ? data.comments : []);
+      return true;
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  /* ========================================================================
+     Ribbon Tabs
+     ======================================================================== */
+  function bindRibbonTabs() {
+    const tabs = document.querySelectorAll('.ribbon-tab');
+    const panels = document.querySelectorAll('.ribbon-panel');
+
+    tabs.forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const target = tab.dataset.ribbonTab;
+        tabs.forEach((t) => {
+          const active = t === tab;
+          t.classList.toggle('active', active);
+          t.setAttribute('aria-selected', String(active));
+        });
+        panels.forEach((p) => {
+          p.hidden = p.id !== `ribbon-panel-${target}`;
+        });
+      });
+    });
+  }
+
+  /* ========================================================================
+     Page Layout Engine (Canvas <-> Ribbon Controls <-> OOXML Exporter)
+     ======================================================================== */
+  function applyLayoutToCanvas() {
+    const sizeSpec = PAGE_SIZES_PX[docLayout.pageSize] || PAGE_SIZES_PX.letter;
+    const isLandscape = docLayout.orientation === 'landscape';
+    const pageW = isLandscape ? sizeSpec.h : sizeSpec.w;
+    const pageH = isLandscape ? sizeSpec.w : sizeSpec.h;
+    const mar = MARGIN_PRESETS_PX[docLayout.margins] || MARGIN_PRESETS_PX.normal;
+
+    paperWrapper.style.setProperty('--page-width', `${pageW}px`);
+    paperWrapper.style.setProperty('--page-min-height', `${pageH}px`);
+    paperWrapper.style.setProperty('--page-margin-top', `${mar.top}px`);
+    paperWrapper.style.setProperty('--page-margin-right', `${mar.right}px`);
+    paperWrapper.style.setProperty('--page-margin-bottom', `${mar.bottom}px`);
+    paperWrapper.style.setProperty('--page-margin-left', `${mar.left}px`);
+    paperWrapper.style.setProperty('--doc-columns', String(docLayout.columns || 1));
+    paperWrapper.style.setProperty('--doc-line-height', String(docLayout.lineSpacing || 1.15));
+    paperWrapper.style.setProperty('--doc-space-before', `${docLayout.spaceBefore || 0}pt`);
+    paperWrapper.style.setProperty('--doc-space-after', `${docLayout.spaceAfter !== undefined ? docLayout.spaceAfter : 8}pt`);
+
+    // Sync ribbon selects
+    selectPageSize.value = docLayout.pageSize;
+    selectOrientation.value = docLayout.orientation;
+    selectMargins.value = docLayout.margins;
+    selectColumns.value = String(docLayout.columns || 1);
+    selectLineSpacing.value = String(docLayout.lineSpacing || 1.15);
+    selectSpaceBefore.value = String(docLayout.spaceBefore || 0);
+    selectSpaceAfter.value = String(docLayout.spaceAfter !== undefined ? docLayout.spaceAfter : 8);
+
+    // Sync Header & Footer areas
+    docHeaderInput.value = docLayout.headerText || '';
+    docFooterInput.value = docLayout.footerText || '';
+    docHeaderArea.hidden = !docLayout.headerText;
+    docFooterArea.hidden = !docLayout.footerText;
+    document.getElementById('btnToggleHeader').classList.toggle('active', !docHeaderArea.hidden);
+    document.getElementById('btnToggleFooter').classList.toggle('active', !docFooterArea.hidden);
+
+    // Update status bar summary
+    const orientLabel = isLandscape ? 'Landscape' : 'Portrait';
+    const colText = docLayout.columns > 1 ? ` \u00b7 ${docLayout.columns} Cols` : '';
+    statLayoutSummary.textContent = `${sizeSpec.label} \u00b7 ${orientLabel} \u00b7 ${mar.label}${colText}`;
+
+    // Sync @page print rules so Print / Save as PDF matches current page size & margins
+    let printStyleEl = document.getElementById('printPageStyle');
+    if (!printStyleEl) {
+      printStyleEl = document.createElement('style');
+      printStyleEl.id = 'printPageStyle';
+      document.head.appendChild(printStyleEl);
+    }
+    const wIn = (pageW / 96).toFixed(2);
+    const hIn = (pageH / 96).toFixed(2);
+    const mT = (mar.top / 96).toFixed(2);
+    const mR = (mar.right / 96).toFixed(2);
+    const mB = (mar.bottom / 96).toFixed(2);
+    const mL = (mar.left / 96).toFixed(2);
+    printStyleEl.textContent = `@media print { @page { size: ${wIn}in ${hIn}in; margin: ${mT}in ${mR}in ${mB}in ${mL}in; } }`;
+  }
+
+  function bindImportAndLayoutActions() {
+    // Import & Insert Tab
+    document.getElementById('btnRibbonImportOpen').addEventListener('click', () => {
+      fileInput.value = '';
+      fileInput.click();
+    });
+
+    document.getElementById('btnRibbonImportMerge').addEventListener('click', () => {
+      saveCurrentSelection();
+      mergeFileInput.value = '';
+      mergeFileInput.click();
+    });
+
+    mergeFileInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        showToast(`Importing "${file.name}" into document...`);
+        const result = await window.WordLiteParser.parseFile(file);
+        editorEl.focus();
+        restoreSavedSelection();
+        document.execCommand('insertHTML', false, result.html || '');
+        if (result.comments && result.comments.length > 0) {
+          const existing = commentsManager.getComments();
+          commentsManager.setComments([...result.comments, ...existing]);
+        }
+        updateDocumentStats();
+        scheduleAutosave();
+        showToast(`Inserted content from "${file.name}"`);
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || 'Failed to import file.', true);
+      }
+    });
+
+    function insertPageBreak() {
+      execFormat('insertHTML', '<div class="doc-page-break" contenteditable="false">Page Break</div><p><br></p>');
+      showToast('Page break inserted');
+    }
+
+    document.getElementById('btnInsertPageBreak').addEventListener('click', insertPageBreak);
+    document.getElementById('btnLayoutPageBreak').addEventListener('click', insertPageBreak);
+
+    document.getElementById('btnInsertHr').addEventListener('click', () => {
+      execFormat('insertHTML', '<hr><p><br></p>');
+    });
+
+    document.getElementById('btnInsertDate').addEventListener('click', () => {
+      const today = new Date().toLocaleDateString(undefined, {
+        year: 'numeric',
+        month: 'long',
+        day: 'numeric'
+      });
+      execFormat('insertText', today);
+    });
+
+    // Header & Footer toggles
+    document.getElementById('btnToggleHeader').addEventListener('click', () => {
+      const willShow = docHeaderArea.hidden;
+      docHeaderArea.hidden = !willShow;
+      document.getElementById('btnToggleHeader').classList.toggle('active', willShow);
+      if (willShow) {
+        docHeaderInput.focus();
+      } else {
+        docLayout.headerText = '';
+        docHeaderInput.value = '';
+        scheduleAutosave();
+      }
+    });
+
+    document.getElementById('btnToggleFooter').addEventListener('click', () => {
+      const willShow = docFooterArea.hidden;
+      docFooterArea.hidden = !willShow;
+      document.getElementById('btnToggleFooter').classList.toggle('active', willShow);
+      if (willShow) {
+        docFooterInput.focus();
+      } else {
+        docLayout.footerText = '';
+        docFooterInput.value = '';
+        scheduleAutosave();
+      }
+    });
+
+    docHeaderInput.addEventListener('input', () => {
+      docLayout.headerText = docHeaderInput.value;
+      scheduleAutosave();
+    });
+
+    docFooterInput.addEventListener('input', () => {
+      docLayout.footerText = docFooterInput.value;
+      scheduleAutosave();
+    });
+
+    // Layout Tab dropdowns
+    selectMargins.addEventListener('change', () => {
+      docLayout.margins = selectMargins.value;
+      applyLayoutToCanvas();
+      scheduleAutosave();
+    });
+
+    selectOrientation.addEventListener('change', () => {
+      docLayout.orientation = selectOrientation.value;
+      applyLayoutToCanvas();
+      scheduleAutosave();
+    });
+
+    selectPageSize.addEventListener('change', () => {
+      docLayout.pageSize = selectPageSize.value;
+      applyLayoutToCanvas();
+      scheduleAutosave();
+    });
+
+    selectColumns.addEventListener('change', () => {
+      docLayout.columns = parseInt(selectColumns.value, 10) || 1;
+      applyLayoutToCanvas();
+      scheduleAutosave();
+    });
+
+    selectLineSpacing.addEventListener('change', () => {
+      docLayout.lineSpacing = parseFloat(selectLineSpacing.value) || 1.15;
+      applyLayoutToCanvas();
+      scheduleAutosave();
+    });
+
+    selectSpaceBefore.addEventListener('change', () => {
+      docLayout.spaceBefore = parseInt(selectSpaceBefore.value, 10) || 0;
+      applyLayoutToCanvas();
+      scheduleAutosave();
+    });
+
+    selectSpaceAfter.addEventListener('change', () => {
+      docLayout.spaceAfter = parseInt(selectSpaceAfter.value, 10);
+      applyLayoutToCanvas();
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnResetLayout').addEventListener('click', () => {
+      docLayout = { ...DEFAULT_LAYOUT, headerText: docLayout.headerText, footerText: docLayout.footerText };
+      applyLayoutToCanvas();
+      scheduleAutosave();
+      showToast('Page layout reset to Word defaults');
+    });
+
+    // Review Tab actions
+    document.getElementById('btnReviewNewComment').addEventListener('click', () => {
+      commentsManager.startNewComment(savedSelectionRange);
+      hideFloatingToolbar();
+    });
+
+    document.getElementById('btnReviewTogglePane').addEventListener('click', () => {
+      commentsManager.toggleSidebar();
+    });
+
+    document.getElementById('btnReviewWordCount').addEventListener('click', () => {
+      const text = (editorEl.innerText || '').trim();
+      const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+      const chars = text.length;
+      const commentCount = commentsManager.getComments().length;
+      showToast(`${words.toLocaleString()} words \u00b7 ${chars.toLocaleString()} characters \u00b7 ${commentCount} comments`);
+    });
+
+    document.getElementById('btnReviewExportDocx').addEventListener('click', () => {
+      handleExport('docx');
+    });
+  }
+
+  /* ========================================================================
+     Theme (Light / Dark UI)
+     ======================================================================== */
+  function initTheme() {
+    const savedTheme = localStorage.getItem('wordlite_theme');
+    if (savedTheme === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+    document.getElementById('btnThemeToggle').addEventListener('click', () => {
+      const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+      if (isDark) {
+        document.documentElement.removeAttribute('data-theme');
+        localStorage.setItem('wordlite_theme', 'light');
+      } else {
+        document.documentElement.setAttribute('data-theme', 'dark');
+        localStorage.setItem('wordlite_theme', 'dark');
+      }
+    });
+  }
+
+  /* ========================================================================
+     Header Actions: Open, New, Download, Banner, Sample
+     ======================================================================== */
+  function bindHeaderActions() {
+    docTitleInput.addEventListener('input', scheduleAutosave);
+
+    document.getElementById('btnOpenFile').addEventListener('click', () => {
+      fileInput.value = '';
+      fileInput.click();
+    });
+
+    fileInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (file) openDocumentFile(file);
+    });
+
+    document.getElementById('btnNewDoc').addEventListener('click', () => {
+      docTitleInput.value = 'Untitled Document';
+      fileFormatBadge.textContent = '.docx';
+      editorEl.innerHTML = '<p><br></p>';
+      docLayout = { ...DEFAULT_LAYOUT };
+      applyLayoutToCanvas();
+      commentsManager.setComments([]);
+      hideBanner();
+      updateDocumentStats();
+      scheduleAutosave();
+      editorEl.focus();
+      showToast('Created new blank document');
+    });
+
+    document.getElementById('btnLoadSample').addEventListener('click', () => {
+      loadSampleDocument(true);
+    });
+
+    document.getElementById('btnCloseBanner').addEventListener('click', hideBanner);
+
+    downloadMenuBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = downloadDropdown.hidden;
+      downloadDropdown.hidden = !willOpen;
+      downloadMenuBtn.setAttribute('aria-expanded', String(willOpen));
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!downloadDropdown.hidden && !e.target.closest('.dropdown-wrap')) {
+        downloadDropdown.hidden = true;
+        downloadMenuBtn.setAttribute('aria-expanded', 'false');
+      }
+    });
+
+    downloadDropdown.querySelectorAll('[data-export]').forEach((item) => {
+      item.addEventListener('click', async () => {
+        const format = item.dataset.export;
+        downloadDropdown.hidden = true;
+        downloadMenuBtn.setAttribute('aria-expanded', 'false');
+        await handleExport(format);
+      });
+    });
+  }
+
+  async function openDocumentFile(file) {
+    try {
+      showToast(`Opening "${file.name}"...`);
+      const result = await window.WordLiteParser.parseFile(file);
+      const baseName = file.name.replace(/\.[^.]+$/, '') || 'Untitled Document';
+      docTitleInput.value = baseName;
+      fileFormatBadge.textContent = result.format || '.docx';
+      editorEl.innerHTML = result.html || '<p><br></p>';
+      docLayout = Object.assign({ ...DEFAULT_LAYOUT }, result.layout || {});
+      applyLayoutToCanvas();
+      commentsManager.setComments(result.comments || []);
+
+      if (result.notice) {
+        showBanner(result.notice);
+      } else {
+        hideBanner();
+      }
+
+      updateDocumentStats();
+      scheduleAutosave();
+      showToast(`Loaded "${file.name}"`);
+    } catch (err) {
+      console.error(err);
+      showToast(err.message || 'Failed to open document.', true);
+    }
+  }
+
+  async function handleExport(format) {
+    const title = docTitleInput.value.trim() || 'Untitled Document';
+    const comments = commentsManager.getComments();
+
+    try {
+      if (format === 'docx') {
+        await window.WordLiteExporter.exportToDocx(editorEl, comments, title, docLayout);
+        showToast(`Downloaded "${title}.docx"`);
+      } else if (format === 'doc') {
+        window.WordLiteExporter.exportToDoc(editorEl, comments, title, docLayout);
+        showToast(`Downloaded "${title}.doc"`);
+      } else if (format === 'html') {
+        window.WordLiteExporter.exportToHtml(editorEl, comments, title, docLayout);
+        showToast(`Downloaded "${title}.html"`);
+      } else if (format === 'print') {
+        window.print();
+      }
+    } catch (err) {
+      console.error(err);
+      showToast(err.message || 'Export failed.', true);
+    }
+  }
+
+  /* ========================================================================
+     Formatting Toolbar (Home & Insert Controls)
+     ======================================================================== */
+  function saveCurrentSelection() {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+      savedSelectionRange = sel.getRangeAt(0).cloneRange();
+    }
+  }
+
+  function restoreSavedSelection() {
+    if (!savedSelectionRange) return;
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(savedSelectionRange);
+  }
+
+  function execFormat(cmd, value) {
+    editorEl.focus();
+    restoreSavedSelection();
+    document.execCommand(cmd, false, value === undefined ? null : value);
+    saveCurrentSelection();
+    syncToolbarState();
+    updateDocumentStats();
+    scheduleAutosave();
+  }
+
+  function applyInlineStyle(prop, value) {
+    editorEl.focus();
+    restoreSavedSelection();
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+
+    if (range.collapsed) {
+      const span = document.createElement('span');
+      span.style[prop] = value;
+      span.innerHTML = '&#8203;';
+      range.insertNode(span);
+      const newRange = document.createRange();
+      newRange.setStart(span.firstChild, 1);
+      newRange.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(newRange);
+    } else {
+      const marker = '__wordlite_style_marker__';
+      document.execCommand('fontName', false, marker);
+      editorEl.querySelectorAll('span, font').forEach((el) => {
+        const isMarked =
+          (el.style && el.style.fontFamily && el.style.fontFamily.includes(marker)) ||
+          (el.getAttribute('face') === marker);
+        if (isMarked) {
+          if (el.tagName === 'FONT') {
+            el.removeAttribute('face');
+          } else {
+            el.style.fontFamily = '';
+          }
+          el.style[prop] = value;
+        }
+      });
+    }
+
+    saveCurrentSelection();
+    scheduleAutosave();
+  }
+
+  function bindToolbarActions() {
+    document.querySelectorAll('.tool-btn, .ft-btn').forEach((btn) => {
+      btn.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        saveCurrentSelection();
+      });
+    });
+
+    document.querySelectorAll('[data-cmd]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        execFormat(btn.dataset.cmd);
+      });
+    });
+
+    selectBlockStyle.addEventListener('focus', saveCurrentSelection);
+    selectBlockStyle.addEventListener('change', () => {
+      execFormat('formatBlock', '<' + selectBlockStyle.value + '>');
+    });
+
+    selectFontFamily.addEventListener('focus', saveCurrentSelection);
+    selectFontFamily.addEventListener('change', () => {
+      applyInlineStyle('fontFamily', selectFontFamily.value);
+    });
+
+    selectFontSize.addEventListener('focus', saveCurrentSelection);
+    selectFontSize.addEventListener('change', () => {
+      applyInlineStyle('fontSize', selectFontSize.value);
+    });
+
+    inputTextColor.addEventListener('focus', saveCurrentSelection);
+    inputTextColor.addEventListener('input', () => {
+      textColorSwatch.style.background = inputTextColor.value;
+      execFormat('foreColor', inputTextColor.value);
+    });
+
+    inputHighlightColor.addEventListener('focus', saveCurrentSelection);
+    inputHighlightColor.addEventListener('input', () => {
+      highlightColorSwatch.style.background = inputHighlightColor.value;
+      execFormat('hiliteColor', inputHighlightColor.value);
+    });
+
+    document.getElementById('btnClearHighlight').addEventListener('click', () => {
+      execFormat('hiliteColor', 'transparent');
+    });
+
+    // Insert configurable Table
+    document.getElementById('btnInsertTable').addEventListener('click', () => {
+      const dims = (selectTableDims.value || '3x3').split('x');
+      const cols = Math.max(1, parseInt(dims[0], 10) || 3);
+      const rows = Math.max(1, parseInt(dims[1], 10) || 3);
+
+      let headerCells = '';
+      for (let c = 1; c <= cols; c++) headerCells += `<th>Header ${c}</th>`;
+      let bodyRows = '';
+      for (let r = 1; r < rows; r++) {
+        let cells = '';
+        for (let c = 1; c <= cols; c++) cells += `<td><p>Cell ${r}.${c}</p></td>`;
+        bodyRows += `<tr>${cells}</tr>`;
+      }
+
+      const tableHtml = `<table><tbody><tr>${headerCells}</tr>${bodyRows}</tbody></table><p><br></p>`;
+      execFormat('insertHTML', tableHtml);
+      showToast(`Inserted ${cols}\u00d7${rows} table`);
+    });
+
+    // Insert Image
+    document.getElementById('btnInsertImage').addEventListener('click', () => {
+      saveCurrentSelection();
+      imageInsertInput.value = '';
+      imageInsertInput.click();
+    });
+
+    imageInsertInput.addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const safeAlt = window.WordLiteParser.escapeHtml(file.name);
+        execFormat('insertHTML', `<img src="${reader.result}" alt="${safeAlt}" />`);
+        showToast('Image inserted');
+      };
+      reader.readAsDataURL(file);
+    });
+
+    // Insert Link
+    document.getElementById('btnInsertLink').addEventListener('click', () => {
+      saveCurrentSelection();
+      const url = window.prompt('Enter link URL (https://...):', 'https://');
+      if (url && url.trim()) {
+        const cleanUrl = /^https?:\/\//i.test(url.trim()) ? url.trim() : 'https://' + url.trim();
+        execFormat('createLink', cleanUrl);
+      }
+    });
+
+    document.getElementById('btnAddCommentToolbar').addEventListener('click', () => {
+      commentsManager.startNewComment(savedSelectionRange);
+      hideFloatingToolbar();
+    });
+
+    document.getElementById('ftHighlightBtn').addEventListener('click', () => {
+      execFormat('hiliteColor', inputHighlightColor.value || '#FEF08A');
+      hideFloatingToolbar();
+    });
+
+    document.getElementById('ftCommentBtn').addEventListener('click', () => {
+      commentsManager.startNewComment(savedSelectionRange);
+      hideFloatingToolbar();
+    });
+  }
+
+  function syncToolbarState() {
+    const commands = ['bold', 'italic', 'underline', 'strikeThrough', 'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull', 'insertUnorderedList', 'insertOrderedList'];
+    commands.forEach((cmd) => {
+      let active = false;
+      try {
+        active = document.queryCommandState(cmd);
+      } catch (_e) {}
+      document.querySelectorAll(`.tool-btn[data-cmd="${cmd}"]`).forEach((btn) => {
+        btn.classList.toggle('active', active);
+      });
+    });
+
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+      let node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+      const block = node && node.closest('h1, h2, h3, h4, blockquote, p');
+      if (block) {
+        const tag = block.tagName.toUpperCase();
+        if ([...selectBlockStyle.options].some((o) => o.value === tag)) {
+          selectBlockStyle.value = tag;
+        }
+      }
+      if (node) {
+        const computed = window.getComputedStyle(node);
+        const ptSize = Math.round(parseFloat(computed.fontSize) * 0.75) + 'pt';
+        if ([...selectFontSize.options].some((o) => o.value === ptSize)) {
+          selectFontSize.value = ptSize;
+        }
+      }
+    }
+  }
+
+  /* ========================================================================
+     Selection Tracking & Floating Toolbar
+     ======================================================================== */
+  function bindSelectionAndFloatingBar() {
+    editorEl.addEventListener('input', () => {
+      updateDocumentStats();
+      scheduleAutosave();
+    });
+
+    editorEl.addEventListener('keyup', () => {
+      saveCurrentSelection();
+      syncToolbarState();
+      updateFloatingToolbar();
+    });
+
+    editorEl.addEventListener('mouseup', () => {
+      saveCurrentSelection();
+      syncToolbarState();
+      setTimeout(updateFloatingToolbar, 10);
+    });
+
+    document.addEventListener('selectionchange', () => {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+        saveCurrentSelection();
+        syncToolbarState();
+        updateFloatingToolbar();
+      } else {
+        hideFloatingToolbar();
+      }
+    });
+
+    document.getElementById('canvasContainer').addEventListener('scroll', hideFloatingToolbar);
+  }
+
+  function updateFloatingToolbar() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || sel.rangeCount === 0 || !editorEl.contains(sel.anchorNode)) {
+      hideFloatingToolbar();
+      return;
+    }
+
+    const text = sel.toString().trim();
+    if (!text) {
+      hideFloatingToolbar();
+      return;
+    }
+
+    const range = sel.getRangeAt(0);
+    const rect = range.getBoundingClientRect();
+    if (!rect || (rect.width === 0 && rect.height === 0)) {
+      hideFloatingToolbar();
+      return;
+    }
+
+    const top = Math.max(64, rect.top - 10);
+    const left = Math.min(window.innerWidth - 110, Math.max(110, rect.left + rect.width / 2));
+
+    floatingToolbar.style.top = `${top}px`;
+    floatingToolbar.style.left = `${left}px`;
+    floatingToolbar.hidden = false;
+  }
+
+  function hideFloatingToolbar() {
+    floatingToolbar.hidden = true;
+  }
+
+  /* ========================================================================
+     Drag & Drop File Open
+     ======================================================================== */
+  function bindDragAndDrop() {
+    let dragCounter = 0;
+
+    window.addEventListener('dragenter', (e) => {
+      if (e.dataTransfer && e.dataTransfer.types.includes('Files')) {
+        e.preventDefault();
+        dragCounter++;
+        dropOverlay.hidden = false;
+      }
+    });
+
+    window.addEventListener('dragover', (e) => {
+      if (e.dataTransfer && e.dataTransfer.types.includes('Files')) {
+        e.preventDefault();
+      }
+    });
+
+    window.addEventListener('dragleave', () => {
+      dragCounter = Math.max(0, dragCounter - 1);
+      if (dragCounter === 0) dropOverlay.hidden = true;
+    });
+
+    window.addEventListener('drop', (e) => {
+      e.preventDefault();
+      dragCounter = 0;
+      dropOverlay.hidden = true;
+      const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+      if (file) openDocumentFile(file);
+    });
+  }
+
+  /* ========================================================================
+     Keyboard Shortcuts & Zoom & Stats
+     ======================================================================== */
+  function bindKeyboardShortcuts() {
+    document.addEventListener('keydown', (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (mod && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        handleExport('docx');
+      } else if (mod && e.altKey && e.key.toLowerCase() === 'm') {
+        e.preventDefault();
+        saveCurrentSelection();
+        commentsManager.startNewComment(savedSelectionRange);
+      }
+    });
+  }
+
+  function bindZoomControls() {
+    function applyZoom(val) {
+      currentZoom = Math.min(150, Math.max(60, val));
+      zoomLabel.textContent = `${currentZoom}%`;
+      paperWrapper.style.transform = currentZoom === 100 ? '' : `scale(${currentZoom / 100})`;
+    }
+
+    document.getElementById('btnZoomIn').addEventListener('click', () => applyZoom(currentZoom + 10));
+    document.getElementById('btnZoomOut').addEventListener('click', () => applyZoom(currentZoom - 10));
+    document.getElementById('btnZoomReset').addEventListener('click', () => applyZoom(100));
+  }
+
+  function updateDocumentStats() {
+    const text = (editorEl.innerText || '').trim();
+    const words = text ? text.split(/\s+/).filter(Boolean).length : 0;
+    const chars = text.length;
+    const readMins = Math.max(1, Math.ceil(words / 200));
+
+    document.getElementById('statWords').textContent = `${words.toLocaleString()} ${words === 1 ? 'word' : 'words'}`;
+    document.getElementById('statChars').textContent = `${chars.toLocaleString()} ${chars === 1 ? 'character' : 'characters'}`;
+    document.getElementById('statReadTime').textContent = `${readMins} min read`;
+  }
+
+  /* ========================================================================
+     UI Helpers: Banner & Toast
+     ======================================================================== */
+  function showBanner(message) {
+    docInfoBannerText.textContent = message;
+    docInfoBanner.hidden = false;
+  }
+
+  function hideBanner() {
+    docInfoBanner.hidden = true;
+  }
+
+  function showToast(message, isError) {
+    const container = document.getElementById('toastContainer');
+    const toast = document.createElement('div');
+    toast.className = 'toast' + (isError ? ' toast-error' : '');
+    toast.textContent = message;
+    container.appendChild(toast);
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transition = 'opacity 250ms ease';
+      setTimeout(() => toast.remove(), 260);
+    }, 2600);
+  }
+
+  init();
+})();
