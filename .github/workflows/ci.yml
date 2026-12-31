@@ -40,5 +40,9 @@ jobs:
               console.error("Missing local assets referenced in index.html:", missing);
               process.exit(1);
             }
+            if (!fs.existsSync("WordLite-standalone.html") || fs.statSync("WordLite-standalone.html").size === 0) {
+              console.error("WordLite-standalone.html is missing or empty.");
+              process.exit(1);
+            }
             console.log("Verified local assets:", refs.join(", "));
           '

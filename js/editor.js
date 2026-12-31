@@ -447,7 +447,8 @@
     });
 
     selectSpaceAfter.addEventListener('change', () => {
-      docLayout.spaceAfter = parseInt(selectSpaceAfter.value, 10);
+      const parsed = parseInt(selectSpaceAfter.value, 10);
+      docLayout.spaceAfter = Number.isNaN(parsed) ? 8 : parsed;
       applyLayoutToCanvas();
       scheduleAutosave();
     });
@@ -486,7 +487,10 @@
      Theme (Light / Dark UI)
      ======================================================================== */
   function initTheme() {
-    const savedTheme = localStorage.getItem('wordlite_theme');
+    let savedTheme = null;
+    try {
+      savedTheme = localStorage.getItem('wordlite_theme');
+    } catch (_e) {}
     if (savedTheme === 'dark') {
       document.documentElement.setAttribute('data-theme', 'dark');
     }
@@ -494,10 +498,14 @@
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       if (isDark) {
         document.documentElement.removeAttribute('data-theme');
-        localStorage.setItem('wordlite_theme', 'light');
+        try {
+          localStorage.setItem('wordlite_theme', 'light');
+        } catch (_e) {}
       } else {
         document.documentElement.setAttribute('data-theme', 'dark');
-        localStorage.setItem('wordlite_theme', 'dark');
+        try {
+          localStorage.setItem('wordlite_theme', 'dark');
+        } catch (_e) {}
       }
     });
   }
@@ -519,6 +527,10 @@
     });
 
     document.getElementById('btnNewDoc').addEventListener('click', () => {
+      const hasContent = (editorEl.innerText || '').trim().length > 0 || commentsManager.getComments().length > 0;
+      if (hasContent && !window.confirm('Start a new blank document? Unexported changes will be replaced.')) {
+        return;
+      }
       docTitleInput.value = 'Untitled Document';
       fileFormatBadge.textContent = '.docx';
       editorEl.innerHTML = '<p><br></p>';

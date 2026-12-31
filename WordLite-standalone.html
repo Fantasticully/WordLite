@@ -730,6 +730,7 @@ button, input, select, textarea {
   border-radius: 3px;
   display: flex;
   flex-direction: column;
+  overflow-x: auto;
 }
 
 .doc-hf-area {
@@ -886,6 +887,7 @@ button, input, select, textarea {
   padding: 7px 10px;
   vertical-align: top;
   min-width: 40px;
+  word-break: break-word;
 }
 
 .doc-page th {
@@ -2674,6 +2676,32 @@ button, input, select, textarea {
       });
     }
 
+    // 3b. Parse numbering.xml to distinguish bulleted (ul) vs numbered (ol) lists accurately
+    const numIdToListTag = {};
+    const numberingFile = zip.file('word/numbering.xml');
+    if (numberingFile) {
+      const numXml = xmlParser.parseFromString(await numberingFile.async('text'), 'application/xml');
+      const abstractNumFmt = {};
+      getElementsByLocalName(numXml, 'abstractNum').forEach((anNode) => {
+        const absId = anNode.getAttribute('w:abstractNumId') || anNode.getAttribute('abstractNumId');
+        const lvls = getDirectChildrenByLocalName(anNode, 'lvl');
+        const lvl0 = lvls.find((l) => (l.getAttribute('w:ilvl') || l.getAttribute('ilvl')) === '0') || lvls[0];
+        if (absId !== null && lvl0) {
+          const numFmtNode = getFirstChildByLocalName(lvl0, 'numFmt');
+          const fmt = numFmtNode && (numFmtNode.getAttribute('w:val') || numFmtNode.getAttribute('val'));
+          abstractNumFmt[absId] = fmt === 'bullet' || fmt === 'none' ? 'ul' : 'ol';
+        }
+      });
+      getElementsByLocalName(numXml, 'num').forEach((nNode) => {
+        const numId = nNode.getAttribute('w:numId') || nNode.getAttribute('numId');
+        const absRef = getFirstChildByLocalName(nNode, 'abstractNumId');
+        const absId = absRef && (absRef.getAttribute('w:val') || absRef.getAttribute('val'));
+        if (numId !== null && absId !== null && abstractNumFmt[absId]) {
+          numIdToListTag[numId] = abstractNumFmt[absId];
+        }
+      });
+    }
+
     // 4. Parse word/comments.xml if present
     const commentsById = {};
     const commentsList = [];
@@ -2873,6 +2901,11 @@ button, input, select, textarea {
           if (linkInner) {
             inner += `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${linkInner}</a>`;
           }
+        } else if (local === 'ins' || local === 'sdt') {
+          const container = local === 'sdt' ? getFirstChildByLocalName(child, 'sdtContent') : child;
+          if (container) {
+            inner += renderParagraphContent(container);
+          }
         } else if (local === 'commentRangeStart') {
           const cid = child.getAttribute('w:id') || child.getAttribute('id');
           if (cid !== null) activeCommentIds.add(cid);
@@ -2909,8 +2942,8 @@ button, input, select, textarea {
         if (numPr) {
           isListItem = true;
           const numIdNode = getFirstChildByLocalName(numPr, 'numId');
-          const numId = numIdNode ? parseInt(numIdNode.getAttribute('w:val') || '1', 10) : 1;
-          listTag = numId === 2 ? 'ol' : 'ul';
+          const rawNumId = numIdNode ? (numIdNode.getAttribute('w:val') || numIdNode.getAttribute('val') || '1') : '1';
+          listTag = numIdToListTag[rawNumId] || (parseInt(rawNumId, 10) === 2 ? 'ol' : 'ul');
         }
 
         const pBdr = getFirstChildByLocalName(pPr, 'pBdr');
@@ -2992,14 +3025,21 @@ button, input, select, textarea {
       htmlParts.push(tblHtml);
     }
 
-    for (let i = 0; i < body.childNodes.length; i++) {
-      const node = body.childNodes[i];
-      if (node.localName === 'p') {
-        renderParagraph(node);
-      } else if (node.localName === 'tbl') {
-        renderTable(node);
+    function renderContainerNodes(container) {
+      for (let i = 0; i < container.childNodes.length; i++) {
+        const node = container.childNodes[i];
+        if (node.localName === 'p') {
+          renderParagraph(node);
+        } else if (node.localName === 'tbl') {
+          renderTable(node);
+        } else if (node.localName === 'sdt') {
+          const sdtContent = getFirstChildByLocalName(node, 'sdtContent');
+          if (sdtContent) renderContainerNodes(sdtContent);
+        }
       }
     }
+
+    renderContainerNodes(body);
     closeListIfNeeded();
 
     // Trim captured quotes
@@ -3775,6 +3815,16 @@ button, input, select, textarea {
           });
         } else if (tag === 'TABLE') {
           bodyXml += buildTableXml(node);
+        } else if (tag === 'DIV' || tag === 'SECTION' || tag === 'ARTICLE') {
+          const hasBlockChildren = Array.from(node.children).some((c) =>
+            /^(P|DIV|SECTION|ARTICLE|H[1-4]|UL|OL|TABLE|BLOCKQUOTE|HR)$/i.test(c.tagName) ||
+            (c.classList && c.classList.contains('doc-page-break'))
+          );
+          if (hasBlockChildren) {
+            bodyXml += serializeBlocks(node);
+          } else {
+            bodyXml += buildParagraphXml(node);
+          }
         } else {
           bodyXml += buildParagraphXml(node);
         }
@@ -4077,12 +4127,17 @@ button, input, select, textarea {
     }
 
     _initAuthor() {
-      const saved = localStorage.getItem('wordlite_author');
+      let saved = null;
+      try {
+        saved = localStorage.getItem('wordlite_author');
+      } catch (_e) {}
       if (saved) this.authorInput.value = saved;
       this.authorInput.addEventListener('change', () => {
         const val = this.authorInput.value.trim() || 'Reviewer';
         this.authorInput.value = val;
-        localStorage.setItem('wordlite_author', val);
+        try {
+          localStorage.setItem('wordlite_author', val);
+        } catch (_e) {}
       });
     }
 
@@ -4113,6 +4168,13 @@ button, input, select, textarea {
       const closeBtn = document.getElementById('btnCloseComments');
       if (closeBtn) closeBtn.addEventListener('click', () => this.closeSidebar());
       this.backdropEl.addEventListener('click', () => this.closeSidebar());
+      window.addEventListener('resize', () => {
+        if (window.innerWidth > 1024) {
+          this.backdropEl.hidden = true;
+        } else if (this.isOpen()) {
+          this.backdropEl.hidden = false;
+        }
+      });
 
       // Sidebar "+ Add" button
       const sidebarAddBtn = document.getElementById('btnNewCommentSidebar');
@@ -4969,7 +5031,8 @@ button, input, select, textarea {
     });
 
     selectSpaceAfter.addEventListener('change', () => {
-      docLayout.spaceAfter = parseInt(selectSpaceAfter.value, 10);
+      const parsed = parseInt(selectSpaceAfter.value, 10);
+      docLayout.spaceAfter = Number.isNaN(parsed) ? 8 : parsed;
       applyLayoutToCanvas();
       scheduleAutosave();
     });
@@ -5008,7 +5071,10 @@ button, input, select, textarea {
      Theme (Light / Dark UI)
      ======================================================================== */
   function initTheme() {
-    const savedTheme = localStorage.getItem('wordlite_theme');
+    let savedTheme = null;
+    try {
+      savedTheme = localStorage.getItem('wordlite_theme');
+    } catch (_e) {}
     if (savedTheme === 'dark') {
       document.documentElement.setAttribute('data-theme', 'dark');
     }
@@ -5016,10 +5082,14 @@ button, input, select, textarea {
       const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
       if (isDark) {
         document.documentElement.removeAttribute('data-theme');
-        localStorage.setItem('wordlite_theme', 'light');
+        try {
+          localStorage.setItem('wordlite_theme', 'light');
+        } catch (_e) {}
       } else {
         document.documentElement.setAttribute('data-theme', 'dark');
-        localStorage.setItem('wordlite_theme', 'dark');
+        try {
+          localStorage.setItem('wordlite_theme', 'dark');
+        } catch (_e) {}
       }
     });
   }
@@ -5041,6 +5111,10 @@ button, input, select, textarea {
     });
 
     document.getElementById('btnNewDoc').addEventListener('click', () => {
+      const hasContent = (editorEl.innerText || '').trim().length > 0 || commentsManager.getComments().length > 0;
+      if (hasContent && !window.confirm('Start a new blank document? Unexported changes will be replaced.')) {
+        return;
+      }
       docTitleInput.value = 'Untitled Document';
       fileFormatBadge.textContent = '.docx';
       editorEl.innerHTML = '<p><br></p>';

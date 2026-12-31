@@ -214,6 +214,32 @@
       });
     }
 
+    // 3b. Parse numbering.xml to distinguish bulleted (ul) vs numbered (ol) lists accurately
+    const numIdToListTag = {};
+    const numberingFile = zip.file('word/numbering.xml');
+    if (numberingFile) {
+      const numXml = xmlParser.parseFromString(await numberingFile.async('text'), 'application/xml');
+      const abstractNumFmt = {};
+      getElementsByLocalName(numXml, 'abstractNum').forEach((anNode) => {
+        const absId = anNode.getAttribute('w:abstractNumId') || anNode.getAttribute('abstractNumId');
+        const lvls = getDirectChildrenByLocalName(anNode, 'lvl');
+        const lvl0 = lvls.find((l) => (l.getAttribute('w:ilvl') || l.getAttribute('ilvl')) === '0') || lvls[0];
+        if (absId !== null && lvl0) {
+          const numFmtNode = getFirstChildByLocalName(lvl0, 'numFmt');
+          const fmt = numFmtNode && (numFmtNode.getAttribute('w:val') || numFmtNode.getAttribute('val'));
+          abstractNumFmt[absId] = fmt === 'bullet' || fmt === 'none' ? 'ul' : 'ol';
+        }
+      });
+      getElementsByLocalName(numXml, 'num').forEach((nNode) => {
+        const numId = nNode.getAttribute('w:numId') || nNode.getAttribute('numId');
+        const absRef = getFirstChildByLocalName(nNode, 'abstractNumId');
+        const absId = absRef && (absRef.getAttribute('w:val') || absRef.getAttribute('val'));
+        if (numId !== null && absId !== null && abstractNumFmt[absId]) {
+          numIdToListTag[numId] = abstractNumFmt[absId];
+        }
+      });
+    }
+
     // 4. Parse word/comments.xml if present
     const commentsById = {};
     const commentsList = [];
@@ -413,6 +439,11 @@
           if (linkInner) {
             inner += `<a href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${linkInner}</a>`;
           }
+        } else if (local === 'ins' || local === 'sdt') {
+          const container = local === 'sdt' ? getFirstChildByLocalName(child, 'sdtContent') : child;
+          if (container) {
+            inner += renderParagraphContent(container);
+          }
         } else if (local === 'commentRangeStart') {
           const cid = child.getAttribute('w:id') || child.getAttribute('id');
           if (cid !== null) activeCommentIds.add(cid);
@@ -449,8 +480,8 @@
         if (numPr) {
           isListItem = true;
           const numIdNode = getFirstChildByLocalName(numPr, 'numId');
-          const numId = numIdNode ? parseInt(numIdNode.getAttribute('w:val') || '1', 10) : 1;
-          listTag = numId === 2 ? 'ol' : 'ul';
+          const rawNumId = numIdNode ? (numIdNode.getAttribute('w:val') || numIdNode.getAttribute('val') || '1') : '1';
+          listTag = numIdToListTag[rawNumId] || (parseInt(rawNumId, 10) === 2 ? 'ol' : 'ul');
         }
 
         const pBdr = getFirstChildByLocalName(pPr, 'pBdr');
@@ -532,14 +563,21 @@
       htmlParts.push(tblHtml);
     }
 
-    for (let i = 0; i < body.childNodes.length; i++) {
-      const node = body.childNodes[i];
-      if (node.localName === 'p') {
-        renderParagraph(node);
-      } else if (node.localName === 'tbl') {
-        renderTable(node);
+    function renderContainerNodes(container) {
+      for (let i = 0; i < container.childNodes.length; i++) {
+        const node = container.childNodes[i];
+        if (node.localName === 'p') {
+          renderParagraph(node);
+        } else if (node.localName === 'tbl') {
+          renderTable(node);
+        } else if (node.localName === 'sdt') {
+          const sdtContent = getFirstChildByLocalName(node, 'sdtContent');
+          if (sdtContent) renderContainerNodes(sdtContent);
+        }
       }
     }
+
+    renderContainerNodes(body);
     closeListIfNeeded();
 
     // Trim captured quotes

@@ -431,6 +431,16 @@
           });
         } else if (tag === 'TABLE') {
           bodyXml += buildTableXml(node);
+        } else if (tag === 'DIV' || tag === 'SECTION' || tag === 'ARTICLE') {
+          const hasBlockChildren = Array.from(node.children).some((c) =>
+            /^(P|DIV|SECTION|ARTICLE|H[1-4]|UL|OL|TABLE|BLOCKQUOTE|HR)$/i.test(c.tagName) ||
+            (c.classList && c.classList.contains('doc-page-break'))
+          );
+          if (hasBlockChildren) {
+            bodyXml += serializeBlocks(node);
+          } else {
+            bodyXml += buildParagraphXml(node);
+          }
         } else {
           bodyXml += buildParagraphXml(node);
         }

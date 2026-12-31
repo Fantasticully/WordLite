@@ -33,12 +33,17 @@
     }
 
     _initAuthor() {
-      const saved = localStorage.getItem('wordlite_author');
+      let saved = null;
+      try {
+        saved = localStorage.getItem('wordlite_author');
+      } catch (_e) {}
       if (saved) this.authorInput.value = saved;
       this.authorInput.addEventListener('change', () => {
         const val = this.authorInput.value.trim() || 'Reviewer';
         this.authorInput.value = val;
-        localStorage.setItem('wordlite_author', val);
+        try {
+          localStorage.setItem('wordlite_author', val);
+        } catch (_e) {}
       });
     }
 
@@ -69,6 +74,13 @@
       const closeBtn = document.getElementById('btnCloseComments');
       if (closeBtn) closeBtn.addEventListener('click', () => this.closeSidebar());
       this.backdropEl.addEventListener('click', () => this.closeSidebar());
+      window.addEventListener('resize', () => {
+        if (window.innerWidth > 1024) {
+          this.backdropEl.hidden = true;
+        } else if (this.isOpen()) {
+          this.backdropEl.hidden = false;
+        }
+      });
 
       // Sidebar "+ Add" button
       const sidebarAddBtn = document.getElementById('btnNewCommentSidebar');

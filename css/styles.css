@@ -714,6 +714,7 @@ button, input, select, textarea {
   border-radius: 3px;
   display: flex;
   flex-direction: column;
+  overflow-x: auto;
 }
 
 .doc-hf-area {
@@ -870,6 +871,7 @@ button, input, select, textarea {
   padding: 7px 10px;
   vertical-align: top;
   min-width: 40px;
+  word-break: break-word;
 }
 
 .doc-page th {
