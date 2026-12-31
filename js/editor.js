@@ -33,6 +33,8 @@
     lineSpacing: 1.15,
     spaceBefore: 0,
     spaceAfter: 8,
+    defaultFont: 'Calibri',
+    defaultFontSizePt: 11,
     headerText: '',
     footerText: '',
     headerHtml: '',
@@ -289,6 +291,13 @@
     paperWrapper.style.setProperty('--doc-line-height', String(docLayout.lineSpacing || 1.15));
     paperWrapper.style.setProperty('--doc-space-before', `${docLayout.spaceBefore || 0}pt`);
     paperWrapper.style.setProperty('--doc-space-after', `${docLayout.spaceAfter !== undefined ? docLayout.spaceAfter : 8}pt`);
+    if (docLayout.defaultFont) {
+      const fb = /times|georgia|cambria|garamond|serif/i.test(docLayout.defaultFont) ? 'serif' : 'sans-serif';
+      editorEl.style.fontFamily = `'${docLayout.defaultFont}', ${fb}`;
+    } else {
+      editorEl.style.fontFamily = '';
+    }
+    editorEl.style.fontSize = docLayout.defaultFontSizePt ? `${docLayout.defaultFontSizePt}pt` : '';
 
     // Sync ribbon selects
     selectPageSize.value = docLayout.pageSize;

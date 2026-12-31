@@ -121,6 +121,8 @@
       lineSpacing: 1.15,
       spaceBefore: 0,
       spaceAfter: 8,
+      defaultFont: 'Calibri',
+      defaultFontSizePt: 11,
       headerText: '',
       footerText: '',
       headerHtml: '',
@@ -460,6 +462,18 @@
      * <w:gridSpan> (colspan), <w:vMerge> (rowspan), <w:trHeight>, per-cell borders, and shading.
      */
     function buildTableXml(tblEl) {
+      // Export 1-row, 2-column header/footer layout tables as a single Word paragraph with a right tab stop
+      // so Word does NOT append a hidden trailing paragraph that inflates header/footer height and breaks Page 1.
+      if (tblEl.classList && tblEl.classList.contains('word-hf-layout')) {
+        const hfRow = tblEl.querySelector('tr');
+        const hfCells = hfRow ? Array.from(hfRow.children) : [];
+        if (hfCells.length === 2) {
+          const leftRuns = serializeInlineNodes(hfCells[0].querySelector('p') || hfCells[0], {});
+          const rightRuns = serializeInlineNodes(hfCells[1].querySelector('p') || hfCells[1], {});
+          return `<w:p><w:pPr><w:tabs><w:tab w:val="right" w:pos="${contentW}"/></w:tabs><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>${leftRuns}<w:r><w:tab/></w:r>${rightRuns}</w:p>`;
+        }
+      }
+
       const rows = Array.from(tblEl.querySelectorAll(':scope > tbody > tr, :scope > tr'));
       const colEls = Array.from(tblEl.querySelectorAll(':scope > colgroup > col'));
 
@@ -529,7 +543,10 @@
 
       rows.forEach((tr, rIdx) => {
         let trPr = '';
-        if (tr.style && tr.style.height) {
+        const exactTrH = parseInt(tr.getAttribute('data-tr-height') || '0', 10);
+        if (exactTrH > 0) {
+          trPr = `<w:trPr><w:trHeight w:val="${exactTrH}" w:hRule="atLeast"/></w:trPr>`;
+        } else if (tr.style && tr.style.height) {
           const hPx = parseFloat(tr.style.height);
           if (!isNaN(hPx) && hPx > 0) {
             trPr = `<w:trPr><w:trHeight w:val="${Math.round(hPx * 15)}" w:hRule="atLeast"/></w:trPr>`;
@@ -657,13 +674,17 @@
         if (tag === 'HR') {
           bodyXml += '<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="CBD5E1"/></w:pBdr></w:pPr></w:p>';
         } else if (tag === 'H1') {
-          bodyXml += buildParagraphXml(node, { styleId: 'Heading1', defaultBold: true, defaultSizeHalfPts: 40, spaceBeforeTwips: 240, spaceAfterTwips: 120 });
+          const isNormalW = node.style && (node.style.fontWeight === '400' || node.style.fontWeight === 'normal');
+          bodyXml += buildParagraphXml(node, { styleId: 'Heading1', defaultBold: !isNormalW, defaultSizeHalfPts: 40, spaceBeforeTwips: 240, spaceAfterTwips: 120 });
         } else if (tag === 'H2') {
-          bodyXml += buildParagraphXml(node, { styleId: 'Heading2', defaultBold: true, defaultSizeHalfPts: 32, spaceBeforeTwips: 200, spaceAfterTwips: 100 });
+          const isNormalW = node.style && (node.style.fontWeight === '400' || node.style.fontWeight === 'normal');
+          bodyXml += buildParagraphXml(node, { styleId: 'Heading2', defaultBold: !isNormalW, defaultSizeHalfPts: 32, spaceBeforeTwips: 200, spaceAfterTwips: 100 });
         } else if (tag === 'H3') {
-          bodyXml += buildParagraphXml(node, { styleId: 'Heading3', defaultBold: true, defaultSizeHalfPts: 26, spaceBeforeTwips: 160, spaceAfterTwips: 80 });
+          const isNormalW = node.style && (node.style.fontWeight === '400' || node.style.fontWeight === 'normal');
+          bodyXml += buildParagraphXml(node, { styleId: 'Heading3', defaultBold: !isNormalW, defaultSizeHalfPts: 26, spaceBeforeTwips: 160, spaceAfterTwips: 80 });
         } else if (tag === 'H4') {
-          bodyXml += buildParagraphXml(node, { styleId: 'Heading4', defaultBold: true, defaultSizeHalfPts: 22, spaceBeforeTwips: 120, spaceAfterTwips: 60 });
+          const isNormalW = node.style && (node.style.fontWeight === '400' || node.style.fontWeight === 'normal');
+          bodyXml += buildParagraphXml(node, { styleId: 'Heading4', defaultBold: !isNormalW, defaultSizeHalfPts: 22, spaceBeforeTwips: 120, spaceAfterTwips: 60 });
         } else if (tag === 'BLOCKQUOTE') {
           bodyXml += buildParagraphXml(node, { styleId: 'Quote', isQuote: true, defaultItalic: true, defaultColor: '334155', spaceBeforeTwips: 120, spaceAfterTwips: 120 });
         } else if (tag === 'UL') {
@@ -719,8 +740,10 @@
         ? `<w:pgSz w:w="${pageW}" w:h="${pageH}" w:orient="landscape"/>`
         : `<w:pgSz w:w="${pageW}" w:h="${pageH}"/>`
     );
+    const hdrDist = (mar.header !== undefined && mar.header > 0) ? mar.header : 720;
+    const ftrDist = (mar.footer !== undefined && mar.footer > 0) ? mar.footer : 720;
     sectPrParts.push(
-      `<w:pgMar w:top="${mar.top}" w:right="${mar.right}" w:bottom="${mar.bottom}" w:left="${mar.left}" w:header="720" w:footer="720" w:gutter="0"/>`
+      `<w:pgMar w:top="${mar.top}" w:right="${mar.right}" w:bottom="${mar.bottom}" w:left="${mar.left}" w:header="${hdrDist}" w:footer="${ftrDist}" w:gutter="0"/>`
     );
     const colCount = [1, 2, 3].includes(Number(cfg.columns)) ? Number(cfg.columns) : 1;
     sectPrParts.push(`<w:cols w:num="${colCount}" w:space="720"/>`);
@@ -853,15 +876,17 @@
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
       `<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${docRelsItems}</Relationships>`;
 
+    const defFont = xmlEscape(cfg.defaultFont || 'Calibri');
+    const defHalfPts = cfg.defaultFontSizePt ? Math.round(cfg.defaultFontSizePt * 2) : 22;
     const stylesXml =
       `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>` +
       `<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">` +
-      `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault></w:docDefaults>` +
+      `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${defFont}" w:hAnsi="${defFont}" w:cs="${defFont}"/><w:sz w:val="${defHalfPts}"/><w:szCs w:val="${defHalfPts}"/></w:rPr></w:rPrDefault></w:docDefaults>` +
       `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>` +
-      `<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:b/><w:sz w:val="40"/><w:szCs w:val="40"/></w:rPr></w:style>` +
-      `<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:rPr><w:b/><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr></w:style>` +
-      `<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:rPr><w:b/><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr></w:style>` +
-      `<w:style w:type="paragraph" w:styleId="Heading4"><w:name w:val="heading 4"/><w:rPr><w:b/><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:style>` +
+      `<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:rPr><w:sz w:val="40"/><w:szCs w:val="40"/></w:rPr></w:style>` +
+      `<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:rPr><w:sz w:val="32"/><w:szCs w:val="32"/></w:rPr></w:style>` +
+      `<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:rPr><w:sz w:val="26"/><w:szCs w:val="26"/></w:rPr></w:style>` +
+      `<w:style w:type="paragraph" w:styleId="Heading4"><w:name w:val="heading 4"/><w:rPr><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:style>` +
       `<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:pPr><w:ind w:left="540"/></w:pPr><w:rPr><w:i/><w:color w:val="334155"/></w:rPr></w:style>` +
       `</w:styles>`;
 

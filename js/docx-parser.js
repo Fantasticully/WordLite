@@ -829,8 +829,10 @@
 
           const ownPPr = parsePPr(pPr);
           const mergedPPr = Object.assign({}, resolved.pPr, ownPPr);
+          // In OOXML, <w:pPr><w:rPr> applies ONLY to the paragraph mark (empty paragraph height),
+          // NOT to child <w:r> runs (which inherit strictly from docDefaults + paragraph style).
           const pLevelRPr = pPr ? parseRPr(getFirstChildByLocalName(pPr, 'rPr')) : {};
-          const inheritedRPr = Object.assign({}, resolved.rPr, pLevelRPr);
+          const inheritedRPr = Object.assign({}, resolved.rPr);
 
           // Resolve point form (bullets / numbering) from either direct pPr or inherited style
           const effectiveNumId = mergedPPr.numId;
@@ -869,11 +871,15 @@
           }
           if (mergedPPr.lineHeightCss) pStyles.push(`line-height:${mergedPPr.lineHeightCss}`);
 
-          // Preserve exact Word heading styling so browser h1..h4 defaults don't distort size/weight/color
+          // Preserve exact Word heading styling so browser h1..h4 defaults don't distort size/weight/color/font
           if (tag !== 'p' && tag !== 'blockquote') {
+            if (inheritedRPr.fontFamily) {
+              const fb = /times|georgia|cambria|garamond|serif/i.test(inheritedRPr.fontFamily) ? 'serif' : 'sans-serif';
+              pStyles.push(`font-family:'${inheritedRPr.fontFamily}', ${fb}`);
+            }
             if (inheritedRPr.sizePt) pStyles.push(`font-size:${inheritedRPr.sizePt}pt`);
             if (inheritedRPr.color) pStyles.push(`color:${inheritedRPr.color}`);
-            if (inheritedRPr.bold === true) pStyles.push('font-weight:700');
+            if (inheritedRPr.bold === true && pLevelRPr.bold !== false) pStyles.push('font-weight:700');
             else pStyles.push('font-weight:400');
           } else if (pLevelRPr.sizePt) {
             // Preserve exact font-size on spacer/empty paragraphs (e.g. 2pt gap between tables)
@@ -1009,11 +1015,15 @@
           rows.forEach((trNode, rIdx) => {
             const trPr = getFirstChildByLocalName(trNode, 'trPr');
             let rowHeightPx = null;
+            let rowHeightTwips = null;
             if (trPr) {
               const trH = getFirstChildByLocalName(trPr, 'trHeight');
               if (trH) {
                 const hVal = parseInt(trH.getAttribute('w:val') || trH.getAttribute('val') || '0', 10);
-                if (hVal > 0) rowHeightPx = Math.round(hVal / 15);
+                if (hVal > 0) {
+                  rowHeightTwips = hVal;
+                  rowHeightPx = Math.round(hVal / 15);
+                }
               }
             }
 
@@ -1103,7 +1113,7 @@
               colIdx += colspan;
             });
 
-            parsedRows.push({ rowHeightPx, cells: cellEntries, totalCols: colIdx });
+            parsedRows.push({ rowHeightPx, rowHeightTwips, cells: cellEntries, totalCols: colIdx });
           });
 
           const maxCols = Math.max(gridCols.length, ...parsedRows.map((r) => r.totalCols), 1);
@@ -1125,8 +1135,11 @@
           let tblHtml = `<table class="word-tbl" style="${tblStyles.join(';')}">${colgroupHtml}<tbody>`;
 
           parsedRows.forEach((row) => {
-            const trStyle = row.rowHeightPx ? ` style="height:${row.rowHeightPx}px"` : '';
-            tblHtml += `<tr${trStyle}>`;
+            const trAttrs = [];
+            if (row.rowHeightPx) trAttrs.push(`style="height:${row.rowHeightPx}px"`);
+            if (row.rowHeightTwips) trAttrs.push(`data-tr-height="${row.rowHeightTwips}"`);
+            const trAttrStr = trAttrs.length ? ' ' + trAttrs.join(' ') : '';
+            tblHtml += `<tr${trAttrStr}>`;
 
             row.cells.forEach((cell) => {
               const cellStyles = [];
@@ -1195,8 +1208,9 @@
       return { renderBlocks };
     }
 
-    // 6. Parse section layout (<w:sectPr>) + Rich Header / Footer
-    const layout = await extractSectionLayout(body, relsMap, zip, xmlParser, loadPartRelsAndMedia, createRenderer);
+    // 6. Parse section layout (<w:sectPr>) + Rich Header / Footer + docDefaults typography
+    const normalResolved = getResolvedStyle(defaultParaStyleId);
+    const layout = await extractSectionLayout(body, relsMap, zip, xmlParser, loadPartRelsAndMedia, createRenderer, normalResolved);
 
     const docRenderer = createRenderer(mediaMap, relsMap, true);
     const bodyHtml = docRenderer.renderBlocks(body, false);
@@ -1218,16 +1232,21 @@
   /**
    * Extract Word section layout (page size, orientation, margins, columns, rich header & footer)
    */
-  async function extractSectionLayout(body, relsMap, zip, xmlParser, loadPartRelsAndMedia, createRenderer) {
+  async function extractSectionLayout(body, relsMap, zip, xmlParser, loadPartRelsAndMedia, createRenderer, normalResolved) {
+    const defLine = normalResolved && normalResolved.pPr && normalResolved.pPr.lineHeightCss
+      ? parseFloat(normalResolved.pPr.lineHeightCss)
+      : 1.0;
     const layout = {
       pageSize: 'letter',
       orientation: 'portrait',
       margins: 'normal',
       marginsTwips: null,
       columns: 1,
-      lineSpacing: 1.15,
-      spaceBefore: 0,
-      spaceAfter: 8,
+      lineSpacing: !isNaN(defLine) && defLine > 0 ? defLine : 1.0,
+      spaceBefore: (normalResolved && normalResolved.pPr && normalResolved.pPr.spaceBeforePt) || 0,
+      spaceAfter: (normalResolved && normalResolved.pPr && normalResolved.pPr.spaceAfterPt !== undefined) ? normalResolved.pPr.spaceAfterPt : 0,
+      defaultFont: (normalResolved && normalResolved.rPr && normalResolved.rPr.fontFamily) || 'Calibri',
+      defaultFontSizePt: (normalResolved && normalResolved.rPr && normalResolved.rPr.sizePt) || 11,
       headerText: '',
       footerText: '',
       headerHtml: '',
@@ -1257,7 +1276,9 @@
         const right = parseInt(pgMar.getAttribute('w:right') || '1440', 10);
         const bottom = parseInt(pgMar.getAttribute('w:bottom') || '1440', 10);
         const left = parseInt(pgMar.getAttribute('w:left') || '1440', 10);
-        layout.marginsTwips = { top, right, bottom, left };
+        const header = parseInt(pgMar.getAttribute('w:header') || '720', 10);
+        const footer = parseInt(pgMar.getAttribute('w:footer') || '720', 10);
+        layout.marginsTwips = { top, right, bottom, left, header, footer };
         if (left <= 850) layout.margins = 'narrow';
         else if (left <= 1200) layout.margins = 'moderate';
         else if (left >= 2200) layout.margins = 'wide';
