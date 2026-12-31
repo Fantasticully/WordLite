@@ -618,42 +618,83 @@
       <!-- Contextual Ribbon Panel: TABLE TOOLS (visible when cursor is inside a table) -->
       <div id="ribbon-panel-table" class="ribbon-panel" role="tabpanel" aria-label="Table tools" hidden>
         <div class="toolbar-scroll">
-          <!-- Rows & Columns -->
+          <!-- Rows & Columns: Delete dropdown + 4 Insert buttons on the right -->
           <div class="ribbon-group">
             <div class="ribbon-group-controls">
-              <select id="selectTableRowCol" class="tool-select select-layout" title="Insert or Delete Rows & Columns" aria-label="Rows and Columns">
-                <option value="">Rows &amp; Cols...</option>
-                <option value="row-above">+ Insert Row Above</option>
-                <option value="row-below">+ Insert Row Below</option>
-                <option value="row-del">&minus; Delete Row</option>
-                <option value="col-left">+ Insert Column Left</option>
-                <option value="col-right">+ Insert Column Right</option>
-                <option value="col-del">&minus; Delete Column</option>
+              <select id="selectTableDelete" class="tool-select select-layout-sm tool-select-danger" title="Delete Cell, Column, Row, or Table" aria-label="Delete Table Elements">
+                <option value="">Delete...</option>
+                <option value="cell">Delete Cell</option>
+                <option value="col">Delete Column</option>
+                <option value="row">Delete Row</option>
+                <option value="table">Delete Table</option>
               </select>
-              <button id="btnTableDelete" class="tool-btn tool-btn-labeled tool-btn-danger" title="Delete Entire Table"><span>Delete Table</span></button>
+              <button id="btnTableRowAbove" class="tool-btn tool-btn-labeled" title="Insert Row Above"><span>Insert Above</span></button>
+              <button id="btnTableRowBelow" class="tool-btn tool-btn-labeled" title="Insert Row Below"><span>Insert Below</span></button>
+              <button id="btnTableColLeft" class="tool-btn tool-btn-labeled" title="Insert Column Left"><span>Insert Left</span></button>
+              <button id="btnTableColRight" class="tool-btn tool-btn-labeled" title="Insert Column Right"><span>Insert Right</span></button>
             </div>
             <span class="ribbon-group-label">Rows &amp; Columns</span>
           </div>
 
           <span class="tool-sep" aria-hidden="true"></span>
 
-          <!-- Merge & Alignment -->
+          <!-- Merge -->
           <div class="ribbon-group">
             <div class="ribbon-group-controls">
               <button id="btnTableMergeRight" class="tool-btn tool-btn-labeled" title="Merge Current Cell with Right Neighbor"><span>Merge Right</span></button>
               <button id="btnTableSplitCell" class="tool-btn tool-btn-labeled" title="Unmerge / Split Merged Cell"><span>Split Cell</span></button>
-              <select id="selectCellVAlign" class="tool-select select-layout-xs" title="Cell Vertical Alignment" aria-label="Cell Vertical Alignment">
-                <option value="top">Top</option>
-                <option value="middle">Middle</option>
-                <option value="bottom">Bottom</option>
-              </select>
             </div>
-            <span class="ribbon-group-label">Merge &amp; Align</span>
+            <span class="ribbon-group-label">Merge</span>
           </div>
 
           <span class="tool-sep" aria-hidden="true"></span>
 
-          <!-- Shading, Borders & Row Height -->
+          <!-- Cell Size: AutoFit, Height, Width, Average Height, Average Width -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <select id="selectTableAutoFit" class="tool-select select-layout-sm" title="Auto Adjust Table Size" aria-label="Auto Adjust">
+                <option value="">Auto Adjust...</option>
+                <option value="contents">AutoFit Contents</option>
+                <option value="window">AutoFit Window</option>
+                <option value="fixed">Fixed Column Width</option>
+              </select>
+              <label class="ribbon-field" title="Row Height (px)">
+                <span class="ribbon-field-label">Height</span>
+                <input type="number" id="inputRowHeightPx" class="tool-input-num" min="18" max="1200" step="4" placeholder="Auto" aria-label="Row Height in pixels" />
+              </label>
+              <label class="ribbon-field" title="Column Width (px)">
+                <span class="ribbon-field-label">Width</span>
+                <input type="number" id="inputColWidthPx" class="tool-input-num" min="24" max="1000" step="4" placeholder="Auto" aria-label="Column Width in pixels" />
+              </label>
+              <button id="btnTableDistRows" class="tool-btn tool-btn-labeled" title="Distribute Rows Evenly (Average Height)"><span>Avg Height</span></button>
+              <button id="btnTableDistCols" class="tool-btn tool-btn-labeled" title="Distribute Columns Evenly (Average Width)"><span>Avg Width</span></button>
+            </div>
+            <span class="ribbon-group-label">Cell Size</span>
+          </div>
+
+          <span class="tool-sep" aria-hidden="true"></span>
+
+          <!-- Alignment: Microsoft Word 9-Position Cell Alignment Grid -->
+          <div class="ribbon-group">
+            <div class="ribbon-group-controls">
+              <div class="align-grid-9" role="group" aria-label="Cell Alignment">
+                <button class="align-cell-btn" data-cell-valign="top" data-cell-halign="left" title="Align Top Left" aria-label="Align Top Left">&#8598;</button>
+                <button class="align-cell-btn" data-cell-valign="top" data-cell-halign="center" title="Align Top Center" aria-label="Align Top Center">&#8593;</button>
+                <button class="align-cell-btn" data-cell-valign="top" data-cell-halign="right" title="Align Top Right" aria-label="Align Top Right">&#8599;</button>
+                <button class="align-cell-btn" data-cell-valign="middle" data-cell-halign="left" title="Align Center Left" aria-label="Align Center Left">&#8592;</button>
+                <button class="align-cell-btn" data-cell-valign="middle" data-cell-halign="center" title="Align Center" aria-label="Align Center">&#9679;</button>
+                <button class="align-cell-btn" data-cell-valign="middle" data-cell-halign="right" title="Align Center Right" aria-label="Align Center Right">&#8594;</button>
+                <button class="align-cell-btn" data-cell-valign="bottom" data-cell-halign="left" title="Align Bottom Left" aria-label="Align Bottom Left">&#8601;</button>
+                <button class="align-cell-btn" data-cell-valign="bottom" data-cell-halign="center" title="Align Bottom Center" aria-label="Align Bottom Center">&#8595;</button>
+                <button class="align-cell-btn" data-cell-valign="bottom" data-cell-halign="right" title="Align Bottom Right" aria-label="Align Bottom Right">&#8600;</button>
+              </div>
+            </div>
+            <span class="ribbon-group-label">Alignment</span>
+          </div>
+
+          <span class="tool-sep" aria-hidden="true"></span>
+
+          <!-- Shading & Borders -->
           <div class="ribbon-group">
             <div class="ribbon-group-controls">
               <label class="color-picker-btn" title="Cell Shading / Background Color">
@@ -675,10 +716,6 @@
                 <option value="outer">Outside Only</option>
                 <option value="none">No Borders</option>
               </select>
-              <label class="ribbon-field" title="Row Height (px)">
-                <span class="ribbon-field-label">Row H</span>
-                <input type="number" id="inputRowHeightPx" class="tool-input-num" min="18" max="1200" step="4" placeholder="Auto" aria-label="Row Height in pixels" />
-              </label>
             </div>
             <span class="ribbon-group-label">Shading &amp; Borders</span>
           </div>

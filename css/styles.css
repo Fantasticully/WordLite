@@ -478,6 +478,49 @@ button, input, select, textarea {
   border-color: var(--accent);
 }
 
+.tool-select-danger {
+  color: var(--danger);
+  border-color: rgba(220, 38, 38, 0.35);
+}
+
+/* Microsoft Word 3x3 Cell Alignment Grid */
+.align-grid-9 {
+  display: grid;
+  grid-template-columns: repeat(3, 20px);
+  grid-template-rows: repeat(3, 14px);
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+}
+
+.align-cell-btn {
+  border: none;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.62rem;
+  line-height: 1;
+  padding: 0;
+  border-radius: 3px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition), color var(--transition);
+}
+
+.align-cell-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+
+.align-cell-btn.active {
+  background: var(--bg-active);
+  color: var(--accent-text);
+  font-weight: 700;
+}
+
 .ribbon-panel {
   background: var(--bg-surface);
 }
