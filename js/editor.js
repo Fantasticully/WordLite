@@ -159,6 +159,70 @@
   let currentZoom = 100;
   let autosaveTimer = null;
 
+  // Snapshot Undo/Redo history stack (handles both typing and structural table/image/formatting edits)
+  const HISTORY_LIMIT = 60;
+  let historyStack = [];
+  let historyIndex = -1;
+  let historyDebounce = null;
+  let isApplyingHistory = false;
+
+  function pushHistorySnapshot(force) {
+    if (isApplyingHistory) return;
+    const snap = editorEl.innerHTML;
+    if (!force && historyIndex >= 0 && historyStack[historyIndex] === snap) return;
+    if (historyIndex < historyStack.length - 1) {
+      historyStack = historyStack.slice(0, historyIndex + 1);
+    }
+    historyStack.push(snap);
+    if (historyStack.length > HISTORY_LIMIT) {
+      historyStack.shift();
+    }
+    historyIndex = historyStack.length - 1;
+  }
+
+  function scheduleHistorySnapshot() {
+    if (isApplyingHistory) return;
+    clearTimeout(historyDebounce);
+    historyDebounce = setTimeout(() => pushHistorySnapshot(false), 350);
+  }
+
+  function performUndo() {
+    clearTimeout(historyDebounce);
+    pushHistorySnapshot(false);
+    if (historyIndex > 0) {
+      isApplyingHistory = true;
+      historyIndex -= 1;
+      editorEl.innerHTML = historyStack[historyIndex];
+      isApplyingHistory = false;
+      activeTableCell = null;
+      selectImageElement(null);
+      updateContextualState(null);
+      updateDocumentStats();
+      scheduleAutosave();
+      showToast('Undo');
+    } else {
+      document.execCommand('undo');
+    }
+  }
+
+  function performRedo() {
+    clearTimeout(historyDebounce);
+    if (historyIndex < historyStack.length - 1) {
+      isApplyingHistory = true;
+      historyIndex += 1;
+      editorEl.innerHTML = historyStack[historyIndex];
+      isApplyingHistory = false;
+      activeTableCell = null;
+      selectImageElement(null);
+      updateContextualState(null);
+      updateDocumentStats();
+      scheduleAutosave();
+      showToast('Redo');
+    } else {
+      document.execCommand('redo');
+    }
+  }
+
   // Initialize Comments Manager
   const commentsManager = new window.WordLiteComments({
     editorEl,
@@ -200,6 +264,7 @@
     bindZoomControls();
     applyLayoutToCanvas();
     updateDocumentStats();
+    pushHistorySnapshot(true);
   }
 
   function loadSampleDocument(notify) {
@@ -216,6 +281,7 @@
   }
 
   function scheduleAutosave() {
+    scheduleHistorySnapshot();
     saveStatusEl.textContent = 'Saving...';
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(() => {
@@ -1105,6 +1171,9 @@
 
       updateDocumentStats();
       scheduleAutosave();
+      historyStack = [];
+      historyIndex = -1;
+      pushHistorySnapshot(true);
       showToast(`Loaded "${file.name}"`);
     } catch (err) {
       console.error(err);
@@ -1211,7 +1280,14 @@
 
     document.querySelectorAll('[data-cmd]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        execFormat(btn.dataset.cmd);
+        const cmd = btn.dataset.cmd;
+        if (cmd === 'undo') {
+          performUndo();
+        } else if (cmd === 'redo') {
+          performRedo();
+        } else {
+          execFormat(cmd);
+        }
       });
     });
 
@@ -1655,13 +1731,148 @@
   function bindKeyboardShortcuts() {
     document.addEventListener('keydown', (e) => {
       const mod = e.ctrlKey || e.metaKey;
-      if (mod && e.key.toLowerCase() === 's') {
+      const key = e.key.toLowerCase();
+      const target = e.target;
+      const isPlainField = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+      const inEditor = editorEl.contains(target);
+
+      // Escape: close dialogs/menus or deselect selected image
+      if (e.key === 'Escape') {
+        const marginsModal = document.getElementById('customMarginsModal');
+        if (marginsModal && !marginsModal.hidden) {
+          marginsModal.hidden = true;
+          return;
+        }
+        if (!downloadDropdown.hidden) {
+          downloadDropdown.hidden = true;
+          downloadMenuBtn.setAttribute('aria-expanded', 'false');
+          return;
+        }
+        if (selectedImage) {
+          selectImageElement(null);
+          return;
+        }
+      }
+
+      // Delete / Backspace on a selected image
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedImage && !isPlainField) {
+        e.preventDefault();
+        document.getElementById('btnImgDelete').click();
+        return;
+      }
+
+      // Tab / Shift+Tab inside a table cell moves to next/previous cell (just like Microsoft Word)
+      if (e.key === 'Tab' && inEditor) {
+        const cell = getActiveTableCell();
+        if (cell) {
+          e.preventDefault();
+          const tbl = cell.closest('table');
+          const allCells = Array.from(tbl.querySelectorAll('td, th'));
+          const idx = allCells.indexOf(cell);
+          const nextIdx = e.shiftKey ? idx - 1 : idx + 1;
+          if (nextIdx >= 0 && nextIdx < allCells.length) {
+            const targetCell = allCells[nextIdx];
+            const range = document.createRange();
+            range.selectNodeContents(targetCell);
+            range.collapse(true);
+            const sel = window.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(range);
+            updateContextualState(targetCell);
+          }
+          return;
+        }
+      }
+
+      if (!mod) return;
+
+      // Global File & Review Shortcuts
+      if (key === 's') {
         e.preventDefault();
         handleExport('docx');
-      } else if (mod && e.altKey && e.key.toLowerCase() === 'm') {
+        return;
+      }
+      if (key === 'o') {
+        e.preventDefault();
+        fileInput.value = '';
+        fileInput.click();
+        return;
+      }
+      if (key === 'p') {
+        e.preventDefault();
+        window.print();
+        return;
+      }
+      if (e.altKey && key === 'm') {
         e.preventDefault();
         saveCurrentSelection();
         commentsManager.startNewComment(savedSelectionRange);
+        return;
+      }
+
+      // Do not hijack native text-input shortcuts inside plain form inputs
+      if (isPlainField) return;
+
+      // Undo / Redo (Ctrl/Cmd+Z, Ctrl/Cmd+Y, Ctrl/Cmd+Shift+Z)
+      if (key === 'z' && !e.shiftKey) {
+        e.preventDefault();
+        performUndo();
+        return;
+      }
+      if (key === 'y' || (key === 'z' && e.shiftKey)) {
+        e.preventDefault();
+        performRedo();
+        return;
+      }
+
+      if (!inEditor) return;
+
+      // Word Formatting, Alignment, Lists & Insert Shortcuts
+      if (key === 'b' && !e.shiftKey) {
+        e.preventDefault();
+        execFormat('bold');
+      } else if (key === 'i' && !e.shiftKey) {
+        e.preventDefault();
+        execFormat('italic');
+      } else if (key === 'u' && !e.shiftKey) {
+        e.preventDefault();
+        execFormat('underline');
+      } else if (key === 'x' && e.shiftKey) {
+        e.preventDefault();
+        execFormat('strikeThrough');
+      } else if ((e.key === '+' || e.key === '=') && e.shiftKey) {
+        e.preventDefault();
+        execFormat('superscript');
+      } else if (e.key === '=' && !e.shiftKey) {
+        e.preventDefault();
+        execFormat('subscript');
+      } else if (e.key === '\\') {
+        e.preventDefault();
+        execFormat('removeFormat');
+      } else if (key === 'l' && e.shiftKey) {
+        e.preventDefault();
+        execFormat('insertUnorderedList');
+      } else if (e.key === '7' && e.shiftKey) {
+        e.preventDefault();
+        execFormat('insertOrderedList');
+      } else if (key === 'l' && !e.shiftKey) {
+        e.preventDefault();
+        execFormat('justifyLeft');
+      } else if (key === 'e' && !e.shiftKey) {
+        e.preventDefault();
+        execFormat('justifyCenter');
+      } else if (key === 'r' && !e.shiftKey) {
+        e.preventDefault();
+        execFormat('justifyRight');
+      } else if (key === 'j' && !e.shiftKey) {
+        e.preventDefault();
+        execFormat('justifyFull');
+      } else if (key === 'k' && !e.shiftKey) {
+        e.preventDefault();
+        document.getElementById('btnInsertLink').click();
+      } else if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        document.getElementById('btnInsertPageBreak').click();
       }
     });
   }
