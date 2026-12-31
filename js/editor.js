@@ -147,7 +147,8 @@
   const selectLineSpacing = document.getElementById('selectLineSpacing');
   const selectSpaceBefore = document.getElementById('selectSpaceBefore');
   const selectSpaceAfter = document.getElementById('selectSpaceAfter');
-  const selectTableDims = document.getElementById('selectTableDims');
+  const inputTableCols = document.getElementById('inputTableCols');
+  const inputTableRows = document.getElementById('inputTableRows');
 
   const tabTableTools = document.getElementById('tabTableTools');
   const tabPictureTools = document.getElementById('tabPictureTools');
@@ -881,8 +882,10 @@
       if (!cell) return;
       commitImmediateHistory();
       cell.style.backgroundColor = '';
+      cellFillSwatch.style.background = '#ffffff';
       commitImmediateHistory();
       scheduleAutosave(true);
+      showToast('Cleared cell fill');
     });
 
     const selectTableBorderPreset = document.getElementById('selectTableBorderPreset');
@@ -1394,24 +1397,28 @@
       execFormat('hiliteColor', 'transparent');
     });
 
-    // Insert configurable Table
+    // Insert custom blank Table (user chooses exact columns x rows)
     document.getElementById('btnInsertTable').addEventListener('click', () => {
-      const dims = (selectTableDims.value || '3x3').split('x');
-      const cols = Math.max(1, parseInt(dims[0], 10) || 3);
-      const rows = Math.max(1, parseInt(dims[1], 10) || 3);
+      const cols = Math.min(20, Math.max(1, parseInt(inputTableCols.value, 10) || 3));
+      const rows = Math.min(50, Math.max(1, parseInt(inputTableRows.value, 10) || 3));
+      inputTableCols.value = cols;
+      inputTableRows.value = rows;
 
-      let headerCells = '';
-      for (let c = 1; c <= cols; c++) headerCells += `<th>Header ${c}</th>`;
+      const evenPct = (100 / cols).toFixed(2);
+      let colgroup = '<colgroup>';
+      for (let c = 0; c < cols; c++) colgroup += `<col style="width:${evenPct}%">`;
+      colgroup += '</colgroup>';
+
       let bodyRows = '';
-      for (let r = 1; r < rows; r++) {
+      for (let r = 0; r < rows; r++) {
         let cells = '';
-        for (let c = 1; c <= cols; c++) cells += `<td><p>Cell ${r}.${c}</p></td>`;
+        for (let c = 0; c < cols; c++) cells += '<td><p><br></p></td>';
         bodyRows += `<tr>${cells}</tr>`;
       }
 
-      const tableHtml = `<table><tbody><tr>${headerCells}</tr>${bodyRows}</tbody></table><p><br></p>`;
+      const tableHtml = `<table class="word-tbl" style="width:100%;border-collapse:collapse;table-layout:fixed">${colgroup}<tbody>${bodyRows}</tbody></table><p><br></p>`;
       execFormat('insertHTML', tableHtml);
-      showToast(`Inserted ${cols}\u00d7${rows} table`);
+      showToast(`Inserted blank ${cols}\u00d7${rows} table`);
     });
 
     // Insert Image
@@ -1560,6 +1567,10 @@
       } else {
         const wPx = inTableCell.getBoundingClientRect().width;
         cwInput.value = wPx > 0 ? (wPx / PX_PER_CM).toFixed(2) : '';
+      }
+      const fillSwatch = document.getElementById('cellFillSwatch');
+      if (fillSwatch) {
+        fillSwatch.style.background = inTableCell.style.backgroundColor || '#ffffff';
       }
       if (!wasInTable && !selectedImage) {
         activateRibbonTab('table');

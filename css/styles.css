@@ -478,6 +478,11 @@ button, input, select, textarea {
   border-color: var(--accent);
 }
 
+.tool-input-xs {
+  width: 50px;
+  text-align: center;
+}
+
 .tool-select-danger {
   color: var(--danger);
   border-color: rgba(220, 38, 38, 0.35);
