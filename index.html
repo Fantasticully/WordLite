@@ -611,13 +611,14 @@
             <!-- Optional Document Header -->
             <div id="docHeaderArea" class="doc-hf-area doc-header-area" hidden>
               <span class="hf-tag">Header</span>
-              <input
-                type="text"
+              <div
                 id="docHeaderInput"
-                class="hf-input"
-                placeholder="Type document header text..."
-                aria-label="Document header text"
-              />
+                class="hf-input hf-rich"
+                contenteditable="true"
+                data-placeholder="Type document header text..."
+                role="textbox"
+                aria-label="Document header"
+              ></div>
             </div>
 
             <!-- Main Editable Document Body -->
@@ -634,13 +635,14 @@
             <!-- Optional Document Footer -->
             <div id="docFooterArea" class="doc-hf-area doc-footer-area" hidden>
               <span class="hf-tag">Footer</span>
-              <input
-                type="text"
+              <div
                 id="docFooterInput"
-                class="hf-input"
-                placeholder="Type document footer text..."
-                aria-label="Document footer text"
-              />
+                class="hf-input hf-rich"
+                contenteditable="true"
+                data-placeholder="Type document footer text..."
+                role="textbox"
+                aria-label="Document footer"
+              ></div>
             </div>
           </div>
         </div>

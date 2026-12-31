@@ -750,9 +750,37 @@ button, input, select, textarea {
   border: none;
   background: transparent;
   font-size: 0.85rem;
-  color: #475569;
+  color: #111827;
   outline: none;
   min-width: 0;
+}
+
+.hf-rich:empty::before {
+  content: attr(data-placeholder);
+  color: #94a3b8;
+  pointer-events: none;
+}
+
+.hf-rich p {
+  margin: 0;
+}
+
+.hf-rich img {
+  max-height: 54px;
+  width: auto;
+  vertical-align: middle;
+}
+
+.hf-rich table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0;
+}
+
+.hf-rich td,
+.hf-rich th {
+  padding: 2px 4px;
+  vertical-align: middle;
 }
 
 .hf-input:focus {
@@ -872,6 +900,25 @@ button, input, select, textarea {
   vertical-align: top;
   min-width: 40px;
   word-break: break-word;
+}
+
+.doc-page table.word-tbl {
+  margin: 0.35em 0;
+  font-size: inherit;
+}
+
+.doc-page table.word-tbl td {
+  border: 1px solid #000000;
+  padding: 4px 7px;
+  min-width: 0;
+}
+
+.doc-page table.word-tbl td > p:first-child {
+  margin-top: 0;
+}
+
+.doc-page table.word-tbl td > p:last-child {
+  margin-bottom: 0;
 }
 
 .doc-page th {

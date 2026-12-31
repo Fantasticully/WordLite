@@ -177,6 +177,9 @@
       if (fmt.bgColor && fmt.bgColor !== 'FFFFFF') {
         parts.push(`<w:shd w:val="clear" w:color="auto" w:fill="${fmt.bgColor}"/>`);
       }
+      if (fmt.vertAlign === 'superscript' || fmt.vertAlign === 'subscript') {
+        parts.push(`<w:vertAlign w:val="${fmt.vertAlign}"/>`);
+      }
       return parts.length ? `<w:rPr>${parts.join('')}</w:rPr>` : '';
     }
 
@@ -226,6 +229,8 @@
         if (tag === 'EM' || tag === 'I') nextFmt.italic = true;
         if (tag === 'U') nextFmt.underline = true;
         if (tag === 'S' || tag === 'STRIKE' || tag === 'DEL') nextFmt.strike = true;
+        if (tag === 'SUP') nextFmt.vertAlign = 'superscript';
+        if (tag === 'SUB') nextFmt.vertAlign = 'subscript';
 
         const st = child.style;
         if (st) {
@@ -334,42 +339,112 @@
     }
 
     /**
-     * Build Word-compatible <w:tbl> with explicit <w:tblGrid> & <w:tcW>
-     * so columns align cleanly across Microsoft Word Windows/Mac/Web.
+     * Build Word-compatible <w:tbl> with explicit <w:tblGrid>, <w:tcW>,
+     * <w:gridSpan> (colspan), <w:vMerge> (rowspan), <w:trHeight>, and cell shading.
      */
     function buildTableXml(tblEl) {
-      const rows = Array.from(tblEl.querySelectorAll('tr'));
-      const maxCols = rows.reduce((max, tr) => Math.max(max, tr.children.length), 1);
-      const colW = Math.floor(contentW / maxCols);
+      const rows = Array.from(tblEl.querySelectorAll(':scope > tbody > tr, :scope > tr'));
+      const colEls = Array.from(tblEl.querySelectorAll(':scope > colgroup > col'));
+
+      // Calculate total grid columns accounting for colspan/rowspan
+      const occupied = [];
+      let maxCols = colEls.length || 1;
+      rows.forEach((tr, rIdx) => {
+        if (!occupied[rIdx]) occupied[rIdx] = [];
+        let cIdx = 0;
+        Array.from(tr.children).forEach((cell) => {
+          while (occupied[rIdx][cIdx]) cIdx++;
+          const cs = Math.max(1, parseInt(cell.getAttribute('colspan') || '1', 10));
+          const rs = Math.max(1, parseInt(cell.getAttribute('rowspan') || '1', 10));
+          for (let r = 0; r < rs; r++) {
+            if (!occupied[rIdx + r]) occupied[rIdx + r] = [];
+            for (let c = 0; c < cs; c++) {
+              occupied[rIdx + r][cIdx + c] = { cell, isOrigin: r === 0 && c === 0, cs, rs };
+            }
+          }
+          cIdx += cs;
+        });
+        maxCols = Math.max(maxCols, occupied[rIdx].length);
+      });
+
+      // Compute column widths in twips from <colgroup> percentages if available
+      const colWidths = [];
+      if (colEls.length === maxCols) {
+        const pcts = colEls.map((col) => parseFloat(col.style.width) || 0);
+        const sumPct = pcts.reduce((a, b) => a + b, 0);
+        if (sumPct > 0) {
+          pcts.forEach((p) => colWidths.push(Math.max(360, Math.round((p / sumPct) * contentW))));
+        }
+      }
+      if (colWidths.length !== maxCols) {
+        const evenW = Math.floor(contentW / maxCols);
+        for (let c = 0; c < maxCols; c++) colWidths.push(evenW);
+      }
 
       let tblGrid = '<w:tblGrid>';
-      for (let c = 0; c < maxCols; c++) {
-        tblGrid += `<w:gridCol w:w="${colW}"/>`;
-      }
+      colWidths.forEach((w) => { tblGrid += `<w:gridCol w:w="${w}"/>`; });
       tblGrid += '</w:tblGrid>';
 
       let xml =
         `<w:tbl><w:tblPr>` +
         `<w:tblW w:w="${contentW}" w:type="dxa"/>` +
         `<w:tblBorders>` +
-        `<w:top w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>` +
-        `<w:left w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>` +
-        `<w:bottom w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>` +
-        `<w:right w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>` +
-        `<w:insideH w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>` +
-        `<w:insideV w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/>` +
+        `<w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/>` +
+        `<w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/>` +
+        `<w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>` +
+        `<w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>` +
+        `<w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/>` +
+        `<w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/>` +
         `</w:tblBorders>` +
         `<w:tblLayout w:type="fixed"/>` +
         `<w:tblCellMar><w:top w:w="90" w:type="dxa"/><w:left w:w="120" w:type="dxa"/><w:bottom w:w="90" w:type="dxa"/><w:right w:w="120" w:type="dxa"/></w:tblCellMar>` +
         `</w:tblPr>${tblGrid}`;
 
-      rows.forEach((tr) => {
-        xml += '<w:tr>';
-        Array.from(tr.children).forEach((cell) => {
+      rows.forEach((tr, rIdx) => {
+        let trPr = '';
+        if (tr.style && tr.style.height) {
+          const hPx = parseFloat(tr.style.height);
+          if (!isNaN(hPx) && hPx > 0) {
+            trPr = `<w:trPr><w:trHeight w:val="${Math.round(hPx * 15)}" w:hRule="atLeast"/></w:trPr>`;
+          }
+        }
+        xml += `<w:tr>${trPr}`;
+
+        let cIdx = 0;
+        while (cIdx < maxCols) {
+          const slot = occupied[rIdx] && occupied[rIdx][cIdx];
+          if (!slot) {
+            xml += `<w:tc><w:tcPr><w:tcW w:w="${colWidths[cIdx]}" w:type="dxa"/></w:tcPr><w:p/></w:tc>`;
+            cIdx += 1;
+            continue;
+          }
+          const spanW = colWidths.slice(cIdx, cIdx + slot.cs).reduce((a, b) => a + b, 0);
+          if (!slot.isOrigin) {
+            // Vertical merge continuation cell
+            const gsXml = slot.cs > 1 ? `<w:gridSpan w:val="${slot.cs}"/>` : '';
+            xml += `<w:tc><w:tcPr><w:tcW w:w="${spanW}" w:type="dxa"/>${gsXml}<w:vMerge/></w:tcPr><w:p/></w:tc>`;
+            cIdx += slot.cs;
+            continue;
+          }
+
+          const cell = slot.cell;
           const isHeader = cell.tagName.toUpperCase() === 'TH';
-          xml += `<w:tc><w:tcPr><w:tcW w:w="${colW}" w:type="dxa"/>`;
-          if (isHeader) xml += '<w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/>';
-          xml += '</w:tcPr>';
+          let tcPr = `<w:tcW w:w="${spanW}" w:type="dxa"/>`;
+          if (slot.cs > 1) tcPr += `<w:gridSpan w:val="${slot.cs}"/>`;
+          if (slot.rs > 1) tcPr += '<w:vMerge w:val="restart"/>';
+
+          const bgHex = cell.style && cell.style.backgroundColor ? cssColorToHex(cell.style.backgroundColor) : null;
+          if (bgHex) tcPr += `<w:shd w:val="clear" w:color="auto" w:fill="${bgHex}"/>`;
+          else if (isHeader) tcPr += '<w:shd w:val="clear" w:color="auto" w:fill="F1F5F9"/>';
+
+          if (cell.style && cell.style.verticalAlign) {
+            const va = cell.style.verticalAlign;
+            if (va === 'middle') tcPr += '<w:vAlign w:val="center"/>';
+            else if (va === 'bottom') tcPr += '<w:vAlign w:val="bottom"/>';
+            else if (va === 'top') tcPr += '<w:vAlign w:val="top"/>';
+          }
+
+          xml += `<w:tc><w:tcPr>${tcPr}</w:tcPr>`;
           const cellBlocks = Array.from(cell.children).filter((c) => /^(P|DIV|H[1-4])$/i.test(c.tagName));
           if (cellBlocks.length > 0) {
             cellBlocks.forEach((b) => {
@@ -379,7 +454,8 @@
             xml += buildParagraphXml(cell, { defaultBold: isHeader, spaceBeforeTwips: 0, spaceAfterTwips: 60 });
           }
           xml += '</w:tc>';
-        });
+          cIdx += slot.cs;
+        }
         xml += '</w:tr>';
       });
 

@@ -33,7 +33,9 @@
     spaceBefore: 0,
     spaceAfter: 8,
     headerText: '',
-    footerText: ''
+    footerText: '',
+    headerHtml: '',
+    footerHtml: ''
   };
 
   const SAMPLE_DOC_HTML = `
@@ -287,11 +289,27 @@
     selectSpaceBefore.value = String(docLayout.spaceBefore || 0);
     selectSpaceAfter.value = String(docLayout.spaceAfter !== undefined ? docLayout.spaceAfter : 8);
 
-    // Sync Header & Footer areas
-    docHeaderInput.value = docLayout.headerText || '';
-    docFooterInput.value = docLayout.footerText || '';
-    docHeaderArea.hidden = !docLayout.headerText;
-    docFooterArea.hidden = !docLayout.footerText;
+    // Sync Header & Footer areas (supports both rich Word HTML with logos and plain text)
+    if (docLayout.headerHtml) {
+      docHeaderInput.innerHTML = docLayout.headerHtml;
+    } else if (docLayout.headerText) {
+      docHeaderInput.textContent = docLayout.headerText;
+    } else {
+      docHeaderInput.innerHTML = '';
+    }
+
+    if (docLayout.footerHtml) {
+      docFooterInput.innerHTML = docLayout.footerHtml;
+    } else if (docLayout.footerText) {
+      docFooterInput.textContent = docLayout.footerText;
+    } else {
+      docFooterInput.innerHTML = '';
+    }
+
+    const hasHeader = Boolean(docLayout.headerHtml || docLayout.headerText);
+    const hasFooter = Boolean(docLayout.footerHtml || docLayout.footerText);
+    docHeaderArea.hidden = !hasHeader;
+    docFooterArea.hidden = !hasFooter;
     document.getElementById('btnToggleHeader').classList.toggle('active', !docHeaderArea.hidden);
     document.getElementById('btnToggleFooter').classList.toggle('active', !docFooterArea.hidden);
 
@@ -381,7 +399,8 @@
         docHeaderInput.focus();
       } else {
         docLayout.headerText = '';
-        docHeaderInput.value = '';
+        docLayout.headerHtml = '';
+        docHeaderInput.innerHTML = '';
         scheduleAutosave();
       }
     });
@@ -394,18 +413,21 @@
         docFooterInput.focus();
       } else {
         docLayout.footerText = '';
-        docFooterInput.value = '';
+        docLayout.footerHtml = '';
+        docFooterInput.innerHTML = '';
         scheduleAutosave();
       }
     });
 
     docHeaderInput.addEventListener('input', () => {
-      docLayout.headerText = docHeaderInput.value;
+      docLayout.headerText = (docHeaderInput.innerText || '').trim();
+      docLayout.headerHtml = docHeaderInput.innerHTML;
       scheduleAutosave();
     });
 
     docFooterInput.addEventListener('input', () => {
-      docLayout.footerText = docFooterInput.value;
+      docLayout.footerText = (docFooterInput.innerText || '').trim();
+      docLayout.footerHtml = docFooterInput.innerHTML;
       scheduleAutosave();
     });
 
@@ -454,7 +476,13 @@
     });
 
     document.getElementById('btnResetLayout').addEventListener('click', () => {
-      docLayout = { ...DEFAULT_LAYOUT, headerText: docLayout.headerText, footerText: docLayout.footerText };
+      docLayout = {
+        ...DEFAULT_LAYOUT,
+        headerText: docLayout.headerText,
+        footerText: docLayout.footerText,
+        headerHtml: docLayout.headerHtml,
+        footerHtml: docLayout.footerHtml
+      };
       applyLayoutToCanvas();
       scheduleAutosave();
       showToast('Page layout reset to Word defaults');
