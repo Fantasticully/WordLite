@@ -14,12 +14,12 @@ Designed to work seamlessly across **desktop PCs, laptops, tablets, and smartpho
 ## Key Features
 
 - **Microsoft Word-Style Tabbed Ribbon**
-  - **Home:** Undo/Redo, Heading/Quote block styles, Font Family, exact Font Size (`9pt–48pt`), Bold/Italic/Underline/Strikethrough, Text & Highlight Colors, Clear Formatting, Alignment, Bulleted & Numbered Lists, Indent/Outdent, and quick Comment.
-  - **Import & Insert:** Open Word files, **Insert from File** (merge content and comments from another document directly at the cursor), Page Break, Horizontal Line, configurable Tables (`2×2` up to `5×3`), Pictures, Hyperlinks, Header, Footer, and Date.
+  - **Home:** Undo/Redo, Heading/Quote block styles, Font Family (including `Calibri`, `Arial`, `Arial Narrow`, `Times New Roman`, `Georgia`, `Cambria`, `Tahoma`, etc.), exact Font Size (`7pt–48pt`), Bold/Italic/Underline/Strikethrough, **Superscript (`X²`) & Subscript (`X₂`)**, Text & Highlight Colors, Clear Formatting, Alignment, Bulleted & Numbered Lists, Indent/Outdent, and quick Comment.
+  - **Import & Insert:** Open Word files, **Insert from File** (merge content and comments from another document directly at the cursor), Page Break, Horizontal Line, configurable Tables (`2×2` up to `5×3`) with **`+ Row` / `− Row` / `+ Col` / `− Col`** editing, Pictures, Hyperlinks, rich **Header** & **Footer** (with embedded logos), dynamic **Page #** field, and Date.
   - **Layout (Matching Microsoft Word):**
-    - **Margins:** Normal (`1"`), Narrow (`0.5"`), Moderate (`1"` / `0.75"`), Wide (`1"` / `2"`)
+    - **Margins:** Normal (`1"`), Narrow (`0.5"`), Moderate (`1"` / `0.75"`), Wide (`1"` / `2"`), and **Custom Margins** (Top, Bottom, Left, Right, Header & Footer edge distance in `cm` or `in`, auto-populated from imported `.docx` files)
     - **Orientation:** Portrait & Landscape
-    - **Page Size:** Letter, A4, Legal, Executive
+    - **Page Size:** Letter, A4, Legal, Executive, A5, B5 (plus exact custom page-size round-tripping)
     - **Columns:** 1, 2, or 3 columns
     - **Paragraph & Line Spacing:** Line spacing (`1.0`, `1.15`, `1.5`, `2.0`) and spacing Before/After (`0–18pt`)
   - **Review:** Add anchored or general comments, toggle the comments pane, filter (`All` / `Open` / `Resolved`), reply in threads, view live word/character count, and export `.docx`.

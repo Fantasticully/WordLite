@@ -1577,6 +1577,96 @@ button, input, select, textarea {
   z-index: 35;
 }
 
+/* Custom Margins Modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  background: rgba(15, 23, 42, 0.48);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.modal-card {
+  width: 100%;
+  max-width: 390px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.25);
+  overflow: hidden;
+}
+
+.modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-header h3 {
+  margin: 0;
+  font-size: 0.98rem;
+  font-weight: 700;
+}
+
+.modal-body {
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.modal-unit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
+.margins-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px 12px;
+}
+
+.margin-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+
+.margin-field input {
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+}
+
+.margin-field input:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-surface-alt);
+}
+
 .toast-container {
   position: fixed;
   bottom: 46px;
@@ -1962,9 +2052,11 @@ button, input, select, textarea {
               <select id="selectFontFamily" class="tool-select select-font" title="Font Family" aria-label="Font Family">
                 <option value="Calibri, Arial, sans-serif">Calibri</option>
                 <option value="Arial, Helvetica, sans-serif">Arial</option>
+                <option value="'Arial Narrow', Arial, sans-serif">Arial Narrow</option>
                 <option value="'Times New Roman', Times, serif">Times New Roman</option>
                 <option value="Georgia, serif">Georgia</option>
                 <option value="Cambria, Georgia, serif">Cambria</option>
+                <option value="Tahoma, Geneva, sans-serif">Tahoma</option>
                 <option value="Inter, sans-serif">Inter</option>
                 <option value="Merriweather, serif">Merriweather</option>
                 <option value="Verdana, Geneva, sans-serif">Verdana</option>
@@ -1973,6 +2065,8 @@ button, input, select, textarea {
               </select>
 
               <select id="selectFontSize" class="tool-select select-size" title="Font Size (pt)" aria-label="Font Size">
+                <option value="7pt">7</option>
+                <option value="8pt">8</option>
                 <option value="9pt">9</option>
                 <option value="10pt">10</option>
                 <option value="11pt" selected>11</option>
@@ -1991,6 +2085,8 @@ button, input, select, textarea {
               <button class="tool-btn" data-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><em>I</em></button>
               <button class="tool-btn" data-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><span style="text-decoration:underline">U</span></button>
               <button class="tool-btn" data-cmd="strikeThrough" title="Strikethrough" aria-label="Strikethrough"><span style="text-decoration:line-through">S</span></button>
+              <button class="tool-btn" data-cmd="superscript" title="Superscript (x²)" aria-label="Superscript"><span>X<sup>2</sup></span></button>
+              <button class="tool-btn" data-cmd="subscript" title="Subscript (x₂)" aria-label="Subscript"><span>X<sub>2</sub></span></button>
 
               <label class="color-picker-btn" title="Font Color">
                 <span class="color-letter">A</span>
@@ -2155,6 +2251,10 @@ button, input, select, textarea {
                   <span>Table</span>
                 </button>
               </div>
+              <button id="btnTableAddRow" class="tool-btn tool-btn-labeled" title="Add Row Below Current Table Cell"><span>+ Row</span></button>
+              <button id="btnTableDelRow" class="tool-btn tool-btn-labeled" title="Delete Current Table Row"><span>&minus; Row</span></button>
+              <button id="btnTableAddCol" class="tool-btn tool-btn-labeled" title="Add Column Right of Current Table Cell"><span>+ Col</span></button>
+              <button id="btnTableDelCol" class="tool-btn tool-btn-labeled" title="Delete Current Table Column"><span>&minus; Col</span></button>
               <button id="btnInsertImage" class="tool-btn tool-btn-labeled" title="Insert Picture from Device">
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
                   <rect x="3.5" y="4.5" width="13" height="11" rx="1.5"/>
@@ -2192,6 +2292,13 @@ button, input, select, textarea {
                 </svg>
                 <span>Footer</span>
               </button>
+              <button id="btnInsertPageNumber" class="tool-btn tool-btn-labeled" title="Insert Dynamic Word Page Number (bottom-right footer)">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
+                  <rect x="4" y="3" width="12" height="14" rx="1.5"/>
+                  <path d="M11 13.5h2.5M12.25 10.5v3" stroke-linecap="round"/>
+                </svg>
+                <span>Page #</span>
+              </button>
               <button id="btnInsertDate" class="tool-btn tool-btn-labeled" title="Insert Current Date">
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
                   <rect x="3.5" y="4.5" width="13" height="12" rx="1.5"/>
@@ -2218,8 +2325,12 @@ button, input, select, textarea {
                   <option value="narrow">Narrow (0.5")</option>
                   <option value="moderate">Moderate (1" / 0.75")</option>
                   <option value="wide">Wide (1" / 2")</option>
+                  <option value="custom">Custom Margins...</option>
                 </select>
               </label>
+              <button id="btnCustomMargins" class="tool-btn tool-btn-labeled" title="Set Custom Page Margins (Top, Bottom, Left, Right, Header, Footer)">
+                <span>Custom...</span>
+              </button>
 
               <label class="ribbon-field">
                 <span class="ribbon-field-label">Orientation</span>
@@ -2236,6 +2347,8 @@ button, input, select, textarea {
                   <option value="a4">A4 (210 &times; 297 mm)</option>
                   <option value="legal">Legal (8.5" &times; 14")</option>
                   <option value="executive">Executive (7.25" &times; 10.5")</option>
+                  <option value="a5">A5 (148 &times; 210 mm)</option>
+                  <option value="b5">B5 (176 &times; 250 mm)</option>
                 </select>
               </label>
 
@@ -2515,6 +2628,55 @@ button, input, select, textarea {
       </svg>
       <h3>Drop your Word document here</h3>
       <p>Supports .docx, .doc, .rtf, .odt, .html, and .txt</p>
+    </div>
+  </div>
+
+  <!-- Custom Margins Dialog -->
+  <div id="customMarginsModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="customMarginsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="customMarginsTitle">Custom Page Margins</h3>
+        <button id="btnCloseMarginsModal" class="btn btn-icon btn-sm" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-unit-row">
+          <label for="selectMarginUnit">Unit:</label>
+          <select id="selectMarginUnit" class="tool-select select-layout-xs">
+            <option value="cm" selected>cm</option>
+            <option value="in">inches</option>
+          </select>
+        </div>
+        <div class="margins-grid">
+          <label class="margin-field">
+            <span>Top</span>
+            <input type="number" id="inputMarginTop" step="0.05" min="0" max="15" />
+          </label>
+          <label class="margin-field">
+            <span>Bottom</span>
+            <input type="number" id="inputMarginBottom" step="0.05" min="0" max="15" />
+          </label>
+          <label class="margin-field">
+            <span>Left</span>
+            <input type="number" id="inputMarginLeft" step="0.05" min="0" max="15" />
+          </label>
+          <label class="margin-field">
+            <span>Right</span>
+            <input type="number" id="inputMarginRight" step="0.05" min="0" max="15" />
+          </label>
+          <label class="margin-field">
+            <span>Header from edge</span>
+            <input type="number" id="inputMarginHeader" step="0.05" min="0" max="10" />
+          </label>
+          <label class="margin-field">
+            <span>Footer from edge</span>
+            <input type="number" id="inputMarginFooter" step="0.05" min="0" max="10" />
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelMargins" class="btn btn-sm btn-ghost">Cancel</button>
+        <button id="btnApplyMargins" class="btn btn-sm btn-primary">Apply Margins</button>
+      </div>
     </div>
   </div>
 
@@ -3194,20 +3356,32 @@ button, input, select, textarea {
         }
         if (!content) return '';
 
-        if (fmt.bold) content = `<strong>${content}</strong>`;
-        if (fmt.italic) content = `<em>${content}</em>`;
-        if (fmt.underline) content = `<u>${content}</u>`;
-        if (fmt.strike) content = `<s>${content}</s>`;
-        if (fmt.vertAlign === 'superscript') content = `<sup>${content}</sup>`;
-        else if (fmt.vertAlign === 'subscript') content = `<sub>${content}</sub>`;
-
-        if (styles.length > 0) {
-          content = `<span style="${styles.join(';')}">${content}</span>`;
+        function wrapRunFormatting(rawHtml) {
+          if (!rawHtml) return '';
+          let out = rawHtml;
+          if (fmt.bold) out = `<strong>${out}</strong>`;
+          if (fmt.italic) out = `<em>${out}</em>`;
+          if (fmt.underline) out = `<u>${out}</u>`;
+          if (fmt.strike) out = `<s>${out}</s>`;
+          if (fmt.vertAlign === 'superscript') out = `<sup>${out}</sup>`;
+          else if (fmt.vertAlign === 'subscript') out = `<sub>${out}</sub>`;
+          if (styles.length > 0) {
+            out = `<span style="${styles.join(';')}">${out}</span>`;
+          }
+          if (trackComments && activeCommentIds.size > 0) {
+            const primaryCid = Array.from(activeCommentIds)[activeCommentIds.size - 1];
+            out = `<span class="doc-comment-anchor" data-comment-id="c-${escapeHtml(primaryCid)}">${out}</span>`;
+          }
+          return out;
         }
 
-        if (trackComments && activeCommentIds.size > 0) {
-          const primaryCid = Array.from(activeCommentIds)[activeCommentIds.size - 1];
-          content = `<span class="doc-comment-anchor" data-comment-id="c-${escapeHtml(primaryCid)}">${content}</span>`;
+        if (isHeaderFooter && content.includes('__HF_TAB__')) {
+          content = content
+            .split('__HF_TAB__')
+            .map((part) => wrapRunFormatting(part))
+            .join('__HF_TAB__');
+        } else {
+          content = wrapRunFormatting(content);
         }
 
         return hasPageBreak ? content + '__PAGE_BREAK__' : content;
@@ -3764,6 +3938,7 @@ button, input, select, textarea {
       : 1.0;
     const layout = {
       pageSize: 'letter',
+      pageSizeTwips: null,
       orientation: 'portrait',
       margins: 'normal',
       marginsTwips: null,
@@ -3788,9 +3963,12 @@ button, input, select, textarea {
         const h = parseInt(pgSz.getAttribute('w:h') || '15840', 10);
         const orient = pgSz.getAttribute('w:orient');
         layout.orientation = orient === 'landscape' || w > h ? 'landscape' : 'portrait';
+        layout.pageSizeTwips = { w, h };
         const shortSide = Math.min(w, h);
         const longSide = Math.max(w, h);
         if (Math.abs(longSide - 20160) < 600) layout.pageSize = 'legal';
+        else if (Math.abs(shortSide - 8391) < 350 && Math.abs(longSide - 11906) < 400) layout.pageSize = 'a5';
+        else if (Math.abs(shortSide - 9979) < 350 && Math.abs(longSide - 14175) < 400) layout.pageSize = 'b5';
         else if (Math.abs(shortSide - 10440) < 400) layout.pageSize = 'executive';
         else if (Math.abs(shortSide - 11906) < 250 && Math.abs(longSide - 16838) < 350) layout.pageSize = 'a4';
         else layout.pageSize = 'letter';
@@ -3805,10 +3983,12 @@ button, input, select, textarea {
         const header = parseInt(pgMar.getAttribute('w:header') || '720', 10);
         const footer = parseInt(pgMar.getAttribute('w:footer') || '720', 10);
         layout.marginsTwips = { top, right, bottom, left, header, footer };
-        if (left <= 850) layout.margins = 'narrow';
-        else if (left <= 1200) layout.margins = 'moderate';
-        else if (left >= 2200) layout.margins = 'wide';
-        else layout.margins = 'normal';
+        const near = (a, b) => Math.abs(a - b) <= 35;
+        if (near(top, 1440) && near(bottom, 1440) && near(left, 1440) && near(right, 1440)) layout.margins = 'normal';
+        else if (near(top, 720) && near(bottom, 720) && near(left, 720) && near(right, 720)) layout.margins = 'narrow';
+        else if (near(top, 1440) && near(bottom, 1440) && near(left, 1080) && near(right, 1080)) layout.margins = 'moderate';
+        else if (near(top, 1440) && near(bottom, 1440) && near(left, 2880) && near(right, 2880)) layout.margins = 'wide';
+        else layout.margins = 'custom';
       }
 
       const cols = getFirstChildByLocalName(sectPr, 'cols');
@@ -4141,7 +4321,9 @@ button, input, select, textarea {
     letter:    { w: 12240, h: 15840 }, // 8.5" x 11"
     a4:        { w: 11906, h: 16838 }, // 210mm x 297mm
     legal:     { w: 12240, h: 20160 }, // 8.5" x 14"
-    executive: { w: 10440, h: 15120 }  // 7.25" x 10.5"
+    executive: { w: 10440, h: 15120 }, // 7.25" x 10.5"
+    a5:        { w: 8391,  h: 11906 }, // 148mm x 210mm
+    b5:        { w: 9979,  h: 14175 }  // 176mm x 250mm
   };
 
   // OOXML Margin Presets in twips
@@ -4259,8 +4441,14 @@ button, input, select, textarea {
 
     const baseSize = PAGE_SIZES_TWIPS[cfg.pageSize] || PAGE_SIZES_TWIPS.letter;
     const isLandscape = cfg.orientation === 'landscape';
-    const pageW = isLandscape ? baseSize.h : baseSize.w;
-    const pageH = isLandscape ? baseSize.w : baseSize.h;
+    let pageW = isLandscape ? baseSize.h : baseSize.w;
+    let pageH = isLandscape ? baseSize.w : baseSize.h;
+    if (cfg.pageSizeTwips && typeof cfg.pageSizeTwips.w === 'number' && typeof cfg.pageSizeTwips.h === 'number') {
+      const s = Math.min(cfg.pageSizeTwips.w, cfg.pageSizeTwips.h);
+      const l = Math.max(cfg.pageSizeTwips.w, cfg.pageSizeTwips.h);
+      pageW = isLandscape ? l : s;
+      pageH = isLandscape ? s : l;
+    }
     const mar = (cfg.marginsTwips && typeof cfg.marginsTwips.left === 'number')
       ? cfg.marginsTwips
       : (MARGIN_PRESETS_TWIPS[cfg.margins] || MARGIN_PRESETS_TWIPS.normal);
@@ -5639,18 +5827,22 @@ button, input, select, textarea {
     letter:    { w: 816, h: 1056, label: 'Letter' },
     a4:        { w: 794, h: 1123, label: 'A4' },
     legal:     { w: 816, h: 1344, label: 'Legal' },
-    executive: { w: 696, h: 1008, label: 'Executive' }
+    executive: { w: 696, h: 1008, label: 'Executive' },
+    a5:        { w: 559, h: 794,  label: 'A5' },
+    b5:        { w: 665, h: 945,  label: 'B5' }
   };
 
   const MARGIN_PRESETS_PX = {
     normal:   { top: 96, right: 96,  bottom: 96, left: 96,  label: 'Normal' },
     narrow:   { top: 48, right: 48,  bottom: 48, left: 48,  label: 'Narrow' },
     moderate: { top: 96, right: 72,  bottom: 96, left: 72,  label: 'Moderate' },
-    wide:     { top: 96, right: 192, bottom: 96, left: 192, label: 'Wide' }
+    wide:     { top: 96, right: 192, bottom: 96, left: 192, label: 'Wide' },
+    custom:   { top: 96, right: 96,  bottom: 96, left: 96,  label: 'Custom' }
   };
 
   const DEFAULT_LAYOUT = {
     pageSize: 'letter',
+    pageSizeTwips: null,
     orientation: 'portrait',
     margins: 'normal',
     marginsTwips: null,
@@ -5893,8 +6085,14 @@ button, input, select, textarea {
   function applyLayoutToCanvas() {
     const sizeSpec = PAGE_SIZES_PX[docLayout.pageSize] || PAGE_SIZES_PX.letter;
     const isLandscape = docLayout.orientation === 'landscape';
-    const pageW = isLandscape ? sizeSpec.h : sizeSpec.w;
-    const pageH = isLandscape ? sizeSpec.w : sizeSpec.h;
+    let pageW = isLandscape ? sizeSpec.h : sizeSpec.w;
+    let pageH = isLandscape ? sizeSpec.w : sizeSpec.h;
+    if (docLayout.pageSizeTwips && typeof docLayout.pageSizeTwips.w === 'number' && typeof docLayout.pageSizeTwips.h === 'number') {
+      const sPx = Math.round(Math.min(docLayout.pageSizeTwips.w, docLayout.pageSizeTwips.h) / 15);
+      const lPx = Math.round(Math.max(docLayout.pageSizeTwips.w, docLayout.pageSizeTwips.h) / 15);
+      pageW = isLandscape ? lPx : sPx;
+      pageH = isLandscape ? sPx : lPx;
+    }
     const presetMar = MARGIN_PRESETS_PX[docLayout.margins] || MARGIN_PRESETS_PX.normal;
     const mar = (docLayout.marginsTwips && typeof docLayout.marginsTwips.left === 'number')
       ? {
@@ -5902,7 +6100,9 @@ button, input, select, textarea {
           right: Math.round(docLayout.marginsTwips.right / 15),
           bottom: Math.round(docLayout.marginsTwips.bottom / 15),
           left: Math.round(docLayout.marginsTwips.left / 15),
-          label: presetMar.label
+          label: docLayout.margins === 'custom'
+            ? `Custom (${(docLayout.marginsTwips.top / 567).toFixed(1)}/${(docLayout.marginsTwips.left / 567).toFixed(1)}cm)`
+            : presetMar.label
         }
       : presetMar;
 
@@ -6034,6 +6234,105 @@ button, input, select, textarea {
       execFormat('insertText', today);
     });
 
+    // Insert Dynamic Page Number (bottom-right footer or at cursor)
+    document.getElementById('btnInsertPageNumber').addEventListener('click', () => {
+      docFooterArea.hidden = false;
+      document.getElementById('btnToggleFooter').classList.add('active');
+      const existing = docFooterInput.innerHTML.trim();
+      const pageFieldHtml = '<span class="word-page-num" data-field="PAGE">1</span>';
+      if (!existing) {
+        docFooterInput.innerHTML = `<p style="margin:0;text-align:right">Page ${pageFieldHtml}</p>`;
+      } else {
+        docFooterInput.insertAdjacentHTML('beforeend', `<p style="margin:0;text-align:right">Page ${pageFieldHtml}</p>`);
+      }
+      docLayout.footerText = (docFooterInput.innerText || '').trim();
+      docLayout.footerHtml = docFooterInput.innerHTML;
+      scheduleAutosave();
+      showToast('Dynamic page number added to footer');
+    });
+
+    // Table Row / Column Editing Helpers
+    function getActiveTableCell() {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) return null;
+      const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+      return node ? node.closest('td, th') : null;
+    }
+
+    document.getElementById('btnTableAddRow').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
+      const tr = cell.closest('tr');
+      const newTr = document.createElement('tr');
+      Array.from(tr.children).forEach((c) => {
+        const td = document.createElement('td');
+        if (c.getAttribute('colspan')) td.setAttribute('colspan', c.getAttribute('colspan'));
+        td.innerHTML = '<p><br></p>';
+        newTr.appendChild(td);
+      });
+      tr.insertAdjacentElement('afterend', newTr);
+      updateDocumentStats();
+      scheduleAutosave();
+      showToast('Added table row');
+    });
+
+    document.getElementById('btnTableDelRow').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
+      const tr = cell.closest('tr');
+      const tbl = cell.closest('table');
+      if (tbl.querySelectorAll('tr').length <= 1) {
+        tbl.remove();
+        showToast('Removed table');
+      } else {
+        tr.remove();
+        showToast('Deleted table row');
+      }
+      updateDocumentStats();
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnTableAddCol').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
+      const tr = cell.closest('tr');
+      const tbl = cell.closest('table');
+      const colIndex = Array.from(tr.children).indexOf(cell);
+      tbl.querySelectorAll('tr').forEach((row) => {
+        const td = document.createElement('td');
+        td.innerHTML = '<p><br></p>';
+        const refCell = row.children[colIndex];
+        if (refCell) refCell.insertAdjacentElement('afterend', td);
+        else row.appendChild(td);
+      });
+      const colgroup = tbl.querySelector('colgroup');
+      if (colgroup) colgroup.remove();
+      updateDocumentStats();
+      scheduleAutosave();
+      showToast('Added table column');
+    });
+
+    document.getElementById('btnTableDelCol').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
+      const tr = cell.closest('tr');
+      const tbl = cell.closest('table');
+      const colIndex = Array.from(tr.children).indexOf(cell);
+      if (tr.children.length <= 1) {
+        tbl.remove();
+        showToast('Removed table');
+      } else {
+        tbl.querySelectorAll('tr').forEach((row) => {
+          if (row.children[colIndex]) row.children[colIndex].remove();
+        });
+        const colgroup = tbl.querySelector('colgroup');
+        if (colgroup) colgroup.remove();
+        showToast('Deleted table column');
+      }
+      updateDocumentStats();
+      scheduleAutosave();
+    });
+
     // Header & Footer toggles
     document.getElementById('btnToggleHeader').addEventListener('click', () => {
       const willShow = docHeaderArea.hidden;
@@ -6075,8 +6374,81 @@ button, input, select, textarea {
       scheduleAutosave();
     });
 
+    // Custom Margins Modal logic (supports cm and inches with exact OOXML twip conversion)
+    const customMarginsModal = document.getElementById('customMarginsModal');
+    const selectMarginUnit = document.getElementById('selectMarginUnit');
+    const inputMarginTop = document.getElementById('inputMarginTop');
+    const inputMarginBottom = document.getElementById('inputMarginBottom');
+    const inputMarginLeft = document.getElementById('inputMarginLeft');
+    const inputMarginRight = document.getElementById('inputMarginRight');
+    const inputMarginHeader = document.getElementById('inputMarginHeader');
+    const inputMarginFooter = document.getElementById('inputMarginFooter');
+
+    function getActiveMarginsTwips() {
+      if (docLayout.marginsTwips && typeof docLayout.marginsTwips.left === 'number') {
+        return Object.assign({ header: 720, footer: 720 }, docLayout.marginsTwips);
+      }
+      const p = window.WordLiteExporter.MARGIN_PRESETS_TWIPS[docLayout.margins] || window.WordLiteExporter.MARGIN_PRESETS_TWIPS.normal;
+      return { top: p.top, bottom: p.bottom, left: p.left, right: p.right, header: 720, footer: 720 };
+    }
+
+    function populateMarginInputs() {
+      const tw = getActiveMarginsTwips();
+      const divisor = selectMarginUnit.value === 'in' ? 1440 : 566.929;
+      inputMarginTop.value = (tw.top / divisor).toFixed(2);
+      inputMarginBottom.value = (tw.bottom / divisor).toFixed(2);
+      inputMarginLeft.value = (tw.left / divisor).toFixed(2);
+      inputMarginRight.value = (tw.right / divisor).toFixed(2);
+      inputMarginHeader.value = ((tw.header || 720) / divisor).toFixed(2);
+      inputMarginFooter.value = ((tw.footer || 720) / divisor).toFixed(2);
+    }
+
+    function openCustomMarginsModal() {
+      populateMarginInputs();
+      customMarginsModal.hidden = false;
+      inputMarginTop.focus();
+    }
+
+    function closeCustomMarginsModal() {
+      customMarginsModal.hidden = true;
+      selectMargins.value = docLayout.margins;
+    }
+
+    selectMarginUnit.addEventListener('change', populateMarginInputs);
+    document.getElementById('btnCustomMargins').addEventListener('click', openCustomMarginsModal);
+    document.getElementById('btnCloseMarginsModal').addEventListener('click', closeCustomMarginsModal);
+    document.getElementById('btnCancelMargins').addEventListener('click', closeCustomMarginsModal);
+    customMarginsModal.addEventListener('click', (e) => {
+      if (e.target === customMarginsModal) closeCustomMarginsModal();
+    });
+
+    document.getElementById('btnApplyMargins').addEventListener('click', () => {
+      const mult = selectMarginUnit.value === 'in' ? 1440 : 566.929;
+      const toTwips = (el, fallback) => {
+        const v = parseFloat(el.value);
+        return isNaN(v) || v < 0 ? fallback : Math.round(v * mult);
+      };
+      docLayout.margins = 'custom';
+      docLayout.marginsTwips = {
+        top: toTwips(inputMarginTop, 1440),
+        bottom: toTwips(inputMarginBottom, 1440),
+        left: toTwips(inputMarginLeft, 1440),
+        right: toTwips(inputMarginRight, 1440),
+        header: toTwips(inputMarginHeader, 720),
+        footer: toTwips(inputMarginFooter, 720)
+      };
+      customMarginsModal.hidden = true;
+      applyLayoutToCanvas();
+      scheduleAutosave();
+      showToast('Custom page margins applied');
+    });
+
     // Layout Tab dropdowns
     selectMargins.addEventListener('change', () => {
+      if (selectMargins.value === 'custom') {
+        openCustomMarginsModal();
+        return;
+      }
       docLayout.margins = selectMargins.value;
       docLayout.marginsTwips = null;
       applyLayoutToCanvas();
@@ -6091,6 +6463,7 @@ button, input, select, textarea {
 
     selectPageSize.addEventListener('change', () => {
       docLayout.pageSize = selectPageSize.value;
+      docLayout.pageSizeTwips = null;
       applyLayoutToCanvas();
       scheduleAutosave();
     });
@@ -6474,7 +6847,7 @@ button, input, select, textarea {
   }
 
   function syncToolbarState() {
-    const commands = ['bold', 'italic', 'underline', 'strikeThrough', 'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull', 'insertUnorderedList', 'insertOrderedList'];
+    const commands = ['bold', 'italic', 'underline', 'strikeThrough', 'superscript', 'subscript', 'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull', 'insertUnorderedList', 'insertOrderedList'];
     commands.forEach((cmd) => {
       let active = false;
       try {

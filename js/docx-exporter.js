@@ -13,7 +13,9 @@
     letter:    { w: 12240, h: 15840 }, // 8.5" x 11"
     a4:        { w: 11906, h: 16838 }, // 210mm x 297mm
     legal:     { w: 12240, h: 20160 }, // 8.5" x 14"
-    executive: { w: 10440, h: 15120 }  // 7.25" x 10.5"
+    executive: { w: 10440, h: 15120 }, // 7.25" x 10.5"
+    a5:        { w: 8391,  h: 11906 }, // 148mm x 210mm
+    b5:        { w: 9979,  h: 14175 }  // 176mm x 250mm
   };
 
   // OOXML Margin Presets in twips
@@ -131,8 +133,14 @@
 
     const baseSize = PAGE_SIZES_TWIPS[cfg.pageSize] || PAGE_SIZES_TWIPS.letter;
     const isLandscape = cfg.orientation === 'landscape';
-    const pageW = isLandscape ? baseSize.h : baseSize.w;
-    const pageH = isLandscape ? baseSize.w : baseSize.h;
+    let pageW = isLandscape ? baseSize.h : baseSize.w;
+    let pageH = isLandscape ? baseSize.w : baseSize.h;
+    if (cfg.pageSizeTwips && typeof cfg.pageSizeTwips.w === 'number' && typeof cfg.pageSizeTwips.h === 'number') {
+      const s = Math.min(cfg.pageSizeTwips.w, cfg.pageSizeTwips.h);
+      const l = Math.max(cfg.pageSizeTwips.w, cfg.pageSizeTwips.h);
+      pageW = isLandscape ? l : s;
+      pageH = isLandscape ? s : l;
+    }
     const mar = (cfg.marginsTwips && typeof cfg.marginsTwips.left === 'number')
       ? cfg.marginsTwips
       : (MARGIN_PRESETS_TWIPS[cfg.margins] || MARGIN_PRESETS_TWIPS.normal);

@@ -14,18 +14,22 @@
     letter:    { w: 816, h: 1056, label: 'Letter' },
     a4:        { w: 794, h: 1123, label: 'A4' },
     legal:     { w: 816, h: 1344, label: 'Legal' },
-    executive: { w: 696, h: 1008, label: 'Executive' }
+    executive: { w: 696, h: 1008, label: 'Executive' },
+    a5:        { w: 559, h: 794,  label: 'A5' },
+    b5:        { w: 665, h: 945,  label: 'B5' }
   };
 
   const MARGIN_PRESETS_PX = {
     normal:   { top: 96, right: 96,  bottom: 96, left: 96,  label: 'Normal' },
     narrow:   { top: 48, right: 48,  bottom: 48, left: 48,  label: 'Narrow' },
     moderate: { top: 96, right: 72,  bottom: 96, left: 72,  label: 'Moderate' },
-    wide:     { top: 96, right: 192, bottom: 96, left: 192, label: 'Wide' }
+    wide:     { top: 96, right: 192, bottom: 96, left: 192, label: 'Wide' },
+    custom:   { top: 96, right: 96,  bottom: 96, left: 96,  label: 'Custom' }
   };
 
   const DEFAULT_LAYOUT = {
     pageSize: 'letter',
+    pageSizeTwips: null,
     orientation: 'portrait',
     margins: 'normal',
     marginsTwips: null,
@@ -268,8 +272,14 @@
   function applyLayoutToCanvas() {
     const sizeSpec = PAGE_SIZES_PX[docLayout.pageSize] || PAGE_SIZES_PX.letter;
     const isLandscape = docLayout.orientation === 'landscape';
-    const pageW = isLandscape ? sizeSpec.h : sizeSpec.w;
-    const pageH = isLandscape ? sizeSpec.w : sizeSpec.h;
+    let pageW = isLandscape ? sizeSpec.h : sizeSpec.w;
+    let pageH = isLandscape ? sizeSpec.w : sizeSpec.h;
+    if (docLayout.pageSizeTwips && typeof docLayout.pageSizeTwips.w === 'number' && typeof docLayout.pageSizeTwips.h === 'number') {
+      const sPx = Math.round(Math.min(docLayout.pageSizeTwips.w, docLayout.pageSizeTwips.h) / 15);
+      const lPx = Math.round(Math.max(docLayout.pageSizeTwips.w, docLayout.pageSizeTwips.h) / 15);
+      pageW = isLandscape ? lPx : sPx;
+      pageH = isLandscape ? sPx : lPx;
+    }
     const presetMar = MARGIN_PRESETS_PX[docLayout.margins] || MARGIN_PRESETS_PX.normal;
     const mar = (docLayout.marginsTwips && typeof docLayout.marginsTwips.left === 'number')
       ? {
@@ -277,7 +287,9 @@
           right: Math.round(docLayout.marginsTwips.right / 15),
           bottom: Math.round(docLayout.marginsTwips.bottom / 15),
           left: Math.round(docLayout.marginsTwips.left / 15),
-          label: presetMar.label
+          label: docLayout.margins === 'custom'
+            ? `Custom (${(docLayout.marginsTwips.top / 567).toFixed(1)}/${(docLayout.marginsTwips.left / 567).toFixed(1)}cm)`
+            : presetMar.label
         }
       : presetMar;
 
@@ -409,6 +421,105 @@
       execFormat('insertText', today);
     });
 
+    // Insert Dynamic Page Number (bottom-right footer or at cursor)
+    document.getElementById('btnInsertPageNumber').addEventListener('click', () => {
+      docFooterArea.hidden = false;
+      document.getElementById('btnToggleFooter').classList.add('active');
+      const existing = docFooterInput.innerHTML.trim();
+      const pageFieldHtml = '<span class="word-page-num" data-field="PAGE">1</span>';
+      if (!existing) {
+        docFooterInput.innerHTML = `<p style="margin:0;text-align:right">Page ${pageFieldHtml}</p>`;
+      } else {
+        docFooterInput.insertAdjacentHTML('beforeend', `<p style="margin:0;text-align:right">Page ${pageFieldHtml}</p>`);
+      }
+      docLayout.footerText = (docFooterInput.innerText || '').trim();
+      docLayout.footerHtml = docFooterInput.innerHTML;
+      scheduleAutosave();
+      showToast('Dynamic page number added to footer');
+    });
+
+    // Table Row / Column Editing Helpers
+    function getActiveTableCell() {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) return null;
+      const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+      return node ? node.closest('td, th') : null;
+    }
+
+    document.getElementById('btnTableAddRow').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
+      const tr = cell.closest('tr');
+      const newTr = document.createElement('tr');
+      Array.from(tr.children).forEach((c) => {
+        const td = document.createElement('td');
+        if (c.getAttribute('colspan')) td.setAttribute('colspan', c.getAttribute('colspan'));
+        td.innerHTML = '<p><br></p>';
+        newTr.appendChild(td);
+      });
+      tr.insertAdjacentElement('afterend', newTr);
+      updateDocumentStats();
+      scheduleAutosave();
+      showToast('Added table row');
+    });
+
+    document.getElementById('btnTableDelRow').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
+      const tr = cell.closest('tr');
+      const tbl = cell.closest('table');
+      if (tbl.querySelectorAll('tr').length <= 1) {
+        tbl.remove();
+        showToast('Removed table');
+      } else {
+        tr.remove();
+        showToast('Deleted table row');
+      }
+      updateDocumentStats();
+      scheduleAutosave();
+    });
+
+    document.getElementById('btnTableAddCol').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
+      const tr = cell.closest('tr');
+      const tbl = cell.closest('table');
+      const colIndex = Array.from(tr.children).indexOf(cell);
+      tbl.querySelectorAll('tr').forEach((row) => {
+        const td = document.createElement('td');
+        td.innerHTML = '<p><br></p>';
+        const refCell = row.children[colIndex];
+        if (refCell) refCell.insertAdjacentElement('afterend', td);
+        else row.appendChild(td);
+      });
+      const colgroup = tbl.querySelector('colgroup');
+      if (colgroup) colgroup.remove();
+      updateDocumentStats();
+      scheduleAutosave();
+      showToast('Added table column');
+    });
+
+    document.getElementById('btnTableDelCol').addEventListener('click', () => {
+      const cell = getActiveTableCell();
+      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
+      const tr = cell.closest('tr');
+      const tbl = cell.closest('table');
+      const colIndex = Array.from(tr.children).indexOf(cell);
+      if (tr.children.length <= 1) {
+        tbl.remove();
+        showToast('Removed table');
+      } else {
+        tbl.querySelectorAll('tr').forEach((row) => {
+          if (row.children[colIndex]) row.children[colIndex].remove();
+        });
+        const colgroup = tbl.querySelector('colgroup');
+        if (colgroup) colgroup.remove();
+        showToast('Deleted table column');
+      }
+      updateDocumentStats();
+      scheduleAutosave();
+    });
+
     // Header & Footer toggles
     document.getElementById('btnToggleHeader').addEventListener('click', () => {
       const willShow = docHeaderArea.hidden;
@@ -450,8 +561,81 @@
       scheduleAutosave();
     });
 
+    // Custom Margins Modal logic (supports cm and inches with exact OOXML twip conversion)
+    const customMarginsModal = document.getElementById('customMarginsModal');
+    const selectMarginUnit = document.getElementById('selectMarginUnit');
+    const inputMarginTop = document.getElementById('inputMarginTop');
+    const inputMarginBottom = document.getElementById('inputMarginBottom');
+    const inputMarginLeft = document.getElementById('inputMarginLeft');
+    const inputMarginRight = document.getElementById('inputMarginRight');
+    const inputMarginHeader = document.getElementById('inputMarginHeader');
+    const inputMarginFooter = document.getElementById('inputMarginFooter');
+
+    function getActiveMarginsTwips() {
+      if (docLayout.marginsTwips && typeof docLayout.marginsTwips.left === 'number') {
+        return Object.assign({ header: 720, footer: 720 }, docLayout.marginsTwips);
+      }
+      const p = window.WordLiteExporter.MARGIN_PRESETS_TWIPS[docLayout.margins] || window.WordLiteExporter.MARGIN_PRESETS_TWIPS.normal;
+      return { top: p.top, bottom: p.bottom, left: p.left, right: p.right, header: 720, footer: 720 };
+    }
+
+    function populateMarginInputs() {
+      const tw = getActiveMarginsTwips();
+      const divisor = selectMarginUnit.value === 'in' ? 1440 : 566.929;
+      inputMarginTop.value = (tw.top / divisor).toFixed(2);
+      inputMarginBottom.value = (tw.bottom / divisor).toFixed(2);
+      inputMarginLeft.value = (tw.left / divisor).toFixed(2);
+      inputMarginRight.value = (tw.right / divisor).toFixed(2);
+      inputMarginHeader.value = ((tw.header || 720) / divisor).toFixed(2);
+      inputMarginFooter.value = ((tw.footer || 720) / divisor).toFixed(2);
+    }
+
+    function openCustomMarginsModal() {
+      populateMarginInputs();
+      customMarginsModal.hidden = false;
+      inputMarginTop.focus();
+    }
+
+    function closeCustomMarginsModal() {
+      customMarginsModal.hidden = true;
+      selectMargins.value = docLayout.margins;
+    }
+
+    selectMarginUnit.addEventListener('change', populateMarginInputs);
+    document.getElementById('btnCustomMargins').addEventListener('click', openCustomMarginsModal);
+    document.getElementById('btnCloseMarginsModal').addEventListener('click', closeCustomMarginsModal);
+    document.getElementById('btnCancelMargins').addEventListener('click', closeCustomMarginsModal);
+    customMarginsModal.addEventListener('click', (e) => {
+      if (e.target === customMarginsModal) closeCustomMarginsModal();
+    });
+
+    document.getElementById('btnApplyMargins').addEventListener('click', () => {
+      const mult = selectMarginUnit.value === 'in' ? 1440 : 566.929;
+      const toTwips = (el, fallback) => {
+        const v = parseFloat(el.value);
+        return isNaN(v) || v < 0 ? fallback : Math.round(v * mult);
+      };
+      docLayout.margins = 'custom';
+      docLayout.marginsTwips = {
+        top: toTwips(inputMarginTop, 1440),
+        bottom: toTwips(inputMarginBottom, 1440),
+        left: toTwips(inputMarginLeft, 1440),
+        right: toTwips(inputMarginRight, 1440),
+        header: toTwips(inputMarginHeader, 720),
+        footer: toTwips(inputMarginFooter, 720)
+      };
+      customMarginsModal.hidden = true;
+      applyLayoutToCanvas();
+      scheduleAutosave();
+      showToast('Custom page margins applied');
+    });
+
     // Layout Tab dropdowns
     selectMargins.addEventListener('change', () => {
+      if (selectMargins.value === 'custom') {
+        openCustomMarginsModal();
+        return;
+      }
       docLayout.margins = selectMargins.value;
       docLayout.marginsTwips = null;
       applyLayoutToCanvas();
@@ -466,6 +650,7 @@
 
     selectPageSize.addEventListener('change', () => {
       docLayout.pageSize = selectPageSize.value;
+      docLayout.pageSizeTwips = null;
       applyLayoutToCanvas();
       scheduleAutosave();
     });
@@ -849,7 +1034,7 @@
   }
 
   function syncToolbarState() {
-    const commands = ['bold', 'italic', 'underline', 'strikeThrough', 'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull', 'insertUnorderedList', 'insertOrderedList'];
+    const commands = ['bold', 'italic', 'underline', 'strikeThrough', 'superscript', 'subscript', 'justifyLeft', 'justifyCenter', 'justifyRight', 'justifyFull', 'insertUnorderedList', 'insertOrderedList'];
     commands.forEach((cmd) => {
       let active = false;
       try {

@@ -668,20 +668,32 @@
         }
         if (!content) return '';
 
-        if (fmt.bold) content = `<strong>${content}</strong>`;
-        if (fmt.italic) content = `<em>${content}</em>`;
-        if (fmt.underline) content = `<u>${content}</u>`;
-        if (fmt.strike) content = `<s>${content}</s>`;
-        if (fmt.vertAlign === 'superscript') content = `<sup>${content}</sup>`;
-        else if (fmt.vertAlign === 'subscript') content = `<sub>${content}</sub>`;
-
-        if (styles.length > 0) {
-          content = `<span style="${styles.join(';')}">${content}</span>`;
+        function wrapRunFormatting(rawHtml) {
+          if (!rawHtml) return '';
+          let out = rawHtml;
+          if (fmt.bold) out = `<strong>${out}</strong>`;
+          if (fmt.italic) out = `<em>${out}</em>`;
+          if (fmt.underline) out = `<u>${out}</u>`;
+          if (fmt.strike) out = `<s>${out}</s>`;
+          if (fmt.vertAlign === 'superscript') out = `<sup>${out}</sup>`;
+          else if (fmt.vertAlign === 'subscript') out = `<sub>${out}</sub>`;
+          if (styles.length > 0) {
+            out = `<span style="${styles.join(';')}">${out}</span>`;
+          }
+          if (trackComments && activeCommentIds.size > 0) {
+            const primaryCid = Array.from(activeCommentIds)[activeCommentIds.size - 1];
+            out = `<span class="doc-comment-anchor" data-comment-id="c-${escapeHtml(primaryCid)}">${out}</span>`;
+          }
+          return out;
         }
 
-        if (trackComments && activeCommentIds.size > 0) {
-          const primaryCid = Array.from(activeCommentIds)[activeCommentIds.size - 1];
-          content = `<span class="doc-comment-anchor" data-comment-id="c-${escapeHtml(primaryCid)}">${content}</span>`;
+        if (isHeaderFooter && content.includes('__HF_TAB__')) {
+          content = content
+            .split('__HF_TAB__')
+            .map((part) => wrapRunFormatting(part))
+            .join('__HF_TAB__');
+        } else {
+          content = wrapRunFormatting(content);
         }
 
         return hasPageBreak ? content + '__PAGE_BREAK__' : content;
@@ -1238,6 +1250,7 @@
       : 1.0;
     const layout = {
       pageSize: 'letter',
+      pageSizeTwips: null,
       orientation: 'portrait',
       margins: 'normal',
       marginsTwips: null,
@@ -1262,9 +1275,12 @@
         const h = parseInt(pgSz.getAttribute('w:h') || '15840', 10);
         const orient = pgSz.getAttribute('w:orient');
         layout.orientation = orient === 'landscape' || w > h ? 'landscape' : 'portrait';
+        layout.pageSizeTwips = { w, h };
         const shortSide = Math.min(w, h);
         const longSide = Math.max(w, h);
         if (Math.abs(longSide - 20160) < 600) layout.pageSize = 'legal';
+        else if (Math.abs(shortSide - 8391) < 350 && Math.abs(longSide - 11906) < 400) layout.pageSize = 'a5';
+        else if (Math.abs(shortSide - 9979) < 350 && Math.abs(longSide - 14175) < 400) layout.pageSize = 'b5';
         else if (Math.abs(shortSide - 10440) < 400) layout.pageSize = 'executive';
         else if (Math.abs(shortSide - 11906) < 250 && Math.abs(longSide - 16838) < 350) layout.pageSize = 'a4';
         else layout.pageSize = 'letter';
@@ -1279,10 +1295,12 @@
         const header = parseInt(pgMar.getAttribute('w:header') || '720', 10);
         const footer = parseInt(pgMar.getAttribute('w:footer') || '720', 10);
         layout.marginsTwips = { top, right, bottom, left, header, footer };
-        if (left <= 850) layout.margins = 'narrow';
-        else if (left <= 1200) layout.margins = 'moderate';
-        else if (left >= 2200) layout.margins = 'wide';
-        else layout.margins = 'normal';
+        const near = (a, b) => Math.abs(a - b) <= 35;
+        if (near(top, 1440) && near(bottom, 1440) && near(left, 1440) && near(right, 1440)) layout.margins = 'normal';
+        else if (near(top, 720) && near(bottom, 720) && near(left, 720) && near(right, 720)) layout.margins = 'narrow';
+        else if (near(top, 1440) && near(bottom, 1440) && near(left, 1080) && near(right, 1080)) layout.margins = 'moderate';
+        else if (near(top, 1440) && near(bottom, 1440) && near(left, 2880) && near(right, 2880)) layout.margins = 'wide';
+        else layout.margins = 'custom';
       }
 
       const cols = getFirstChildByLocalName(sectPr, 'cols');

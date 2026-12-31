@@ -196,9 +196,11 @@
               <select id="selectFontFamily" class="tool-select select-font" title="Font Family" aria-label="Font Family">
                 <option value="Calibri, Arial, sans-serif">Calibri</option>
                 <option value="Arial, Helvetica, sans-serif">Arial</option>
+                <option value="'Arial Narrow', Arial, sans-serif">Arial Narrow</option>
                 <option value="'Times New Roman', Times, serif">Times New Roman</option>
                 <option value="Georgia, serif">Georgia</option>
                 <option value="Cambria, Georgia, serif">Cambria</option>
+                <option value="Tahoma, Geneva, sans-serif">Tahoma</option>
                 <option value="Inter, sans-serif">Inter</option>
                 <option value="Merriweather, serif">Merriweather</option>
                 <option value="Verdana, Geneva, sans-serif">Verdana</option>
@@ -207,6 +209,8 @@
               </select>
 
               <select id="selectFontSize" class="tool-select select-size" title="Font Size (pt)" aria-label="Font Size">
+                <option value="7pt">7</option>
+                <option value="8pt">8</option>
                 <option value="9pt">9</option>
                 <option value="10pt">10</option>
                 <option value="11pt" selected>11</option>
@@ -225,6 +229,8 @@
               <button class="tool-btn" data-cmd="italic" title="Italic (Ctrl+I)" aria-label="Italic"><em>I</em></button>
               <button class="tool-btn" data-cmd="underline" title="Underline (Ctrl+U)" aria-label="Underline"><span style="text-decoration:underline">U</span></button>
               <button class="tool-btn" data-cmd="strikeThrough" title="Strikethrough" aria-label="Strikethrough"><span style="text-decoration:line-through">S</span></button>
+              <button class="tool-btn" data-cmd="superscript" title="Superscript (x²)" aria-label="Superscript"><span>X<sup>2</sup></span></button>
+              <button class="tool-btn" data-cmd="subscript" title="Subscript (x₂)" aria-label="Subscript"><span>X<sub>2</sub></span></button>
 
               <label class="color-picker-btn" title="Font Color">
                 <span class="color-letter">A</span>
@@ -389,6 +395,10 @@
                   <span>Table</span>
                 </button>
               </div>
+              <button id="btnTableAddRow" class="tool-btn tool-btn-labeled" title="Add Row Below Current Table Cell"><span>+ Row</span></button>
+              <button id="btnTableDelRow" class="tool-btn tool-btn-labeled" title="Delete Current Table Row"><span>&minus; Row</span></button>
+              <button id="btnTableAddCol" class="tool-btn tool-btn-labeled" title="Add Column Right of Current Table Cell"><span>+ Col</span></button>
+              <button id="btnTableDelCol" class="tool-btn tool-btn-labeled" title="Delete Current Table Column"><span>&minus; Col</span></button>
               <button id="btnInsertImage" class="tool-btn tool-btn-labeled" title="Insert Picture from Device">
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
                   <rect x="3.5" y="4.5" width="13" height="11" rx="1.5"/>
@@ -426,6 +436,13 @@
                 </svg>
                 <span>Footer</span>
               </button>
+              <button id="btnInsertPageNumber" class="tool-btn tool-btn-labeled" title="Insert Dynamic Word Page Number (bottom-right footer)">
+                <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
+                  <rect x="4" y="3" width="12" height="14" rx="1.5"/>
+                  <path d="M11 13.5h2.5M12.25 10.5v3" stroke-linecap="round"/>
+                </svg>
+                <span>Page #</span>
+              </button>
               <button id="btnInsertDate" class="tool-btn tool-btn-labeled" title="Insert Current Date">
                 <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.65">
                   <rect x="3.5" y="4.5" width="13" height="12" rx="1.5"/>
@@ -452,8 +469,12 @@
                   <option value="narrow">Narrow (0.5")</option>
                   <option value="moderate">Moderate (1" / 0.75")</option>
                   <option value="wide">Wide (1" / 2")</option>
+                  <option value="custom">Custom Margins...</option>
                 </select>
               </label>
+              <button id="btnCustomMargins" class="tool-btn tool-btn-labeled" title="Set Custom Page Margins (Top, Bottom, Left, Right, Header, Footer)">
+                <span>Custom...</span>
+              </button>
 
               <label class="ribbon-field">
                 <span class="ribbon-field-label">Orientation</span>
@@ -470,6 +491,8 @@
                   <option value="a4">A4 (210 &times; 297 mm)</option>
                   <option value="legal">Legal (8.5" &times; 14")</option>
                   <option value="executive">Executive (7.25" &times; 10.5")</option>
+                  <option value="a5">A5 (148 &times; 210 mm)</option>
+                  <option value="b5">B5 (176 &times; 250 mm)</option>
                 </select>
               </label>
 
@@ -749,6 +772,55 @@
       </svg>
       <h3>Drop your Word document here</h3>
       <p>Supports .docx, .doc, .rtf, .odt, .html, and .txt</p>
+    </div>
+  </div>
+
+  <!-- Custom Margins Dialog -->
+  <div id="customMarginsModal" class="modal-overlay" hidden role="dialog" aria-modal="true" aria-labelledby="customMarginsTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="customMarginsTitle">Custom Page Margins</h3>
+        <button id="btnCloseMarginsModal" class="btn btn-icon btn-sm" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body">
+        <div class="modal-unit-row">
+          <label for="selectMarginUnit">Unit:</label>
+          <select id="selectMarginUnit" class="tool-select select-layout-xs">
+            <option value="cm" selected>cm</option>
+            <option value="in">inches</option>
+          </select>
+        </div>
+        <div class="margins-grid">
+          <label class="margin-field">
+            <span>Top</span>
+            <input type="number" id="inputMarginTop" step="0.05" min="0" max="15" />
+          </label>
+          <label class="margin-field">
+            <span>Bottom</span>
+            <input type="number" id="inputMarginBottom" step="0.05" min="0" max="15" />
+          </label>
+          <label class="margin-field">
+            <span>Left</span>
+            <input type="number" id="inputMarginLeft" step="0.05" min="0" max="15" />
+          </label>
+          <label class="margin-field">
+            <span>Right</span>
+            <input type="number" id="inputMarginRight" step="0.05" min="0" max="15" />
+          </label>
+          <label class="margin-field">
+            <span>Header from edge</span>
+            <input type="number" id="inputMarginHeader" step="0.05" min="0" max="10" />
+          </label>
+          <label class="margin-field">
+            <span>Footer from edge</span>
+            <input type="number" id="inputMarginFooter" step="0.05" min="0" max="10" />
+          </label>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnCancelMargins" class="btn btn-sm btn-ghost">Cancel</button>
+        <button id="btnApplyMargins" class="btn btn-sm btn-primary">Apply Margins</button>
+      </div>
     </div>
   </div>
 
