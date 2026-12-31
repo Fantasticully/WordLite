@@ -505,53 +505,59 @@
       showToast(position === 'beforebegin' ? 'Inserted column left' : 'Inserted column right');
     }
 
-    document.getElementById('btnTableRowAbove').addEventListener('click', () => insertTableRow('beforebegin'));
-    document.getElementById('btnTableAddRow').addEventListener('click', () => insertTableRow('afterend'));
-
-    document.getElementById('btnTableDelRow').addEventListener('click', () => {
-      const cell = getActiveTableCell();
-      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
-      const tr = cell.closest('tr');
-      const tbl = cell.closest('table');
-      if (tbl.querySelectorAll('tr').length <= 1) {
-        tbl.remove();
-        activeTableCell = null;
-        updateContextualState();
-        showToast('Removed table');
-      } else {
-        tr.remove();
-        activeTableCell = null;
-        showToast('Deleted table row');
+    const selectTableRowCol = document.getElementById('selectTableRowCol');
+    selectTableRowCol.addEventListener('change', () => {
+      const action = selectTableRowCol.value;
+      selectTableRowCol.value = '';
+      if (!action) return;
+      if (action === 'row-above') {
+        insertTableRow('beforebegin');
+      } else if (action === 'row-below') {
+        insertTableRow('afterend');
+      } else if (action === 'row-del') {
+        const cell = getActiveTableCell();
+        if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
+        const tr = cell.closest('tr');
+        const tbl = cell.closest('table');
+        if (tbl.querySelectorAll('tr').length <= 1) {
+          tbl.remove();
+          activeTableCell = null;
+          updateContextualState(null);
+          showToast('Removed table');
+        } else {
+          tr.remove();
+          activeTableCell = null;
+          showToast('Deleted table row');
+        }
+        updateDocumentStats();
+        scheduleAutosave();
+      } else if (action === 'col-left') {
+        insertTableCol('beforebegin');
+      } else if (action === 'col-right') {
+        insertTableCol('afterend');
+      } else if (action === 'col-del') {
+        const cell = getActiveTableCell();
+        if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
+        const tr = cell.closest('tr');
+        const tbl = cell.closest('table');
+        const colIndex = Array.from(tr.children).indexOf(cell);
+        if (tr.children.length <= 1) {
+          tbl.remove();
+          activeTableCell = null;
+          updateContextualState(null);
+          showToast('Removed table');
+        } else {
+          tbl.querySelectorAll('tr').forEach((row) => {
+            if (row.children[colIndex]) row.children[colIndex].remove();
+          });
+          const colgroup = tbl.querySelector('colgroup');
+          if (colgroup) colgroup.remove();
+          activeTableCell = null;
+          showToast('Deleted table column');
+        }
+        updateDocumentStats();
+        scheduleAutosave();
       }
-      updateDocumentStats();
-      scheduleAutosave();
-    });
-
-    document.getElementById('btnTableColLeft').addEventListener('click', () => insertTableCol('beforebegin'));
-    document.getElementById('btnTableAddCol').addEventListener('click', () => insertTableCol('afterend'));
-
-    document.getElementById('btnTableDelCol').addEventListener('click', () => {
-      const cell = getActiveTableCell();
-      if (!cell) { showToast('Place cursor inside a table cell first.', true); return; }
-      const tr = cell.closest('tr');
-      const tbl = cell.closest('table');
-      const colIndex = Array.from(tr.children).indexOf(cell);
-      if (tr.children.length <= 1) {
-        tbl.remove();
-        activeTableCell = null;
-        updateContextualState();
-        showToast('Removed table');
-      } else {
-        tbl.querySelectorAll('tr').forEach((row) => {
-          if (row.children[colIndex]) row.children[colIndex].remove();
-        });
-        const colgroup = tbl.querySelector('colgroup');
-        if (colgroup) colgroup.remove();
-        activeTableCell = null;
-        showToast('Deleted table column');
-      }
-      updateDocumentStats();
-      scheduleAutosave();
     });
 
     document.getElementById('btnTableDelete').addEventListener('click', () => {
@@ -970,6 +976,10 @@
       docTitleInput.value = baseName;
       fileFormatBadge.textContent = result.format || '.docx';
       editorEl.innerHTML = result.html || '<p><br></p>';
+      activeTableCell = null;
+      wasInTable = false;
+      selectImageElement(null);
+      updateContextualState(null);
       docLayout = Object.assign({ ...DEFAULT_LAYOUT }, result.layout || {});
       applyLayoutToCanvas();
       commentsManager.setComments(result.comments || []);
@@ -1252,17 +1262,20 @@
     }
   }
 
-  function updateContextualState() {
-    const sel = window.getSelection();
-    let inTableCell = null;
-    if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
-      const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
-      inTableCell = node ? node.closest('td, th') : null;
+  function updateContextualState(explicitCell) {
+    let inTableCell = explicitCell && editorEl.contains(explicitCell) ? explicitCell : null;
+    if (!inTableCell) {
+      const sel = window.getSelection();
+      if (sel && sel.rangeCount > 0 && editorEl.contains(sel.anchorNode)) {
+        const node = sel.anchorNode.nodeType === Node.ELEMENT_NODE ? sel.anchorNode : sel.anchorNode.parentElement;
+        inTableCell = node ? node.closest('td, th') : null;
+      }
     }
 
     if (inTableCell) {
       activeTableCell = inTableCell;
       tabTableTools.hidden = false;
+      tabTableTools.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       const tr = inTableCell.closest('tr');
       const vAlign = inTableCell.style.verticalAlign || 'top';
       document.getElementById('selectCellVAlign').value = ['top', 'middle', 'bottom'].includes(vAlign) ? vAlign : 'top';
@@ -1286,16 +1299,28 @@
   }
 
   function bindContextualRibbons() {
-    // Tapping/clicking an image in the document, header, or footer opens Picture Format ribbon
+    // Tapping/clicking an image or table in the document, header, or footer opens its contextual ribbon
     [editorEl, docHeaderInput, docFooterInput].forEach((zone) => {
+      zone.addEventListener('pointerdown', (e) => {
+        const img = e.target.closest('img');
+        if (img) return;
+        const cell = zone === editorEl ? e.target.closest('td, th') : null;
+        if (cell) {
+          updateContextualState(cell);
+        }
+      });
+
       zone.addEventListener('click', (e) => {
         const img = e.target.closest('img');
         if (img) {
           selectImageElement(img);
-        } else if (selectedImage) {
+          return;
+        }
+        if (selectedImage) {
           selectImageElement(null);
         }
-        updateContextualState();
+        const cell = zone === editorEl ? e.target.closest('td, th') : null;
+        updateContextualState(cell);
       });
     });
 

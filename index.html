@@ -621,12 +621,15 @@
           <!-- Rows & Columns -->
           <div class="ribbon-group">
             <div class="ribbon-group-controls">
-              <button id="btnTableRowAbove" class="tool-btn tool-btn-labeled" title="Insert Row Above"><span>+ Row Above</span></button>
-              <button id="btnTableAddRow" class="tool-btn tool-btn-labeled" title="Insert Row Below"><span>+ Row Below</span></button>
-              <button id="btnTableDelRow" class="tool-btn tool-btn-labeled" title="Delete Current Row"><span>&minus; Row</span></button>
-              <button id="btnTableColLeft" class="tool-btn tool-btn-labeled" title="Insert Column Left"><span>+ Col Left</span></button>
-              <button id="btnTableAddCol" class="tool-btn tool-btn-labeled" title="Insert Column Right"><span>+ Col Right</span></button>
-              <button id="btnTableDelCol" class="tool-btn tool-btn-labeled" title="Delete Current Column"><span>&minus; Col</span></button>
+              <select id="selectTableRowCol" class="tool-select select-layout" title="Insert or Delete Rows & Columns" aria-label="Rows and Columns">
+                <option value="">Rows &amp; Cols...</option>
+                <option value="row-above">+ Insert Row Above</option>
+                <option value="row-below">+ Insert Row Below</option>
+                <option value="row-del">&minus; Delete Row</option>
+                <option value="col-left">+ Insert Column Left</option>
+                <option value="col-right">+ Insert Column Right</option>
+                <option value="col-del">&minus; Delete Column</option>
+              </select>
               <button id="btnTableDelete" class="tool-btn tool-btn-labeled tool-btn-danger" title="Delete Entire Table"><span>Delete Table</span></button>
             </div>
             <span class="ribbon-group-label">Rows &amp; Columns</span>
