@@ -258,7 +258,8 @@
 
     function serializeInlineNodes(node, fmt) {
       let xml = '';
-      node.childNodes.forEach((child) => {
+      const children = Array.from(node.childNodes);
+      children.forEach((child, idx) => {
         if (child.nodeType === Node.TEXT_NODE) {
           const text = child.nodeValue.replace(/\u200B/g, '');
           if (text) {
@@ -271,12 +272,26 @@
 
         const tag = child.tagName.toUpperCase();
         if (tag === 'BR') {
+          // Skip HTML contenteditable placeholder <br> (e.g. <p><br></p> or trailing <br> at end of a paragraph)
+          // so Word does not render double-height empty paragraphs (extra ↓ + ↵).
+          const hasFollowingContent = children.slice(idx + 1).some((sib) => {
+            if (sib.nodeType === Node.TEXT_NODE) return sib.nodeValue.replace(/[\u200B\s]/g, '').length > 0;
+            return sib.nodeType === Node.ELEMENT_NODE;
+          });
+          if (!hasFollowingContent) return;
           xml += '<w:r><w:br/></w:r>';
           return;
         }
         if (tag === 'IMG') {
           const img = registerImage(child.getAttribute('src'), child);
           if (img) xml += buildDrawingXml(img);
+          return;
+        }
+        if (child.getAttribute && (child.getAttribute('data-field') === 'PAGE' || child.getAttribute('data-field') === 'NUMPAGES')) {
+          const fldName = child.getAttribute('data-field');
+          const rPr = buildRunProps(fmt);
+          const fallbackTxt = xmlEscape((child.textContent || '1').trim() || '1');
+          xml += `<w:fldSimple w:instr=" ${fldName} "><w:r>${rPr}<w:t>${fallbackTxt}</w:t></w:r></w:fldSimple>`;
           return;
         }
 
@@ -484,20 +499,27 @@
 
       // Respect table-level borders (including bold outer borders or borderless layout tables)
       const tblSt = tblEl.style || {};
-      const tblBdrTop = tblSt.borderTop ? cssBorderToOoxml(tblSt.borderTop, 'top') : '<w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/>';
-      const tblBdrLeft = tblSt.borderLeft ? cssBorderToOoxml(tblSt.borderLeft, 'left') : '<w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/>';
-      const tblBdrBottom = tblSt.borderBottom ? cssBorderToOoxml(tblSt.borderBottom, 'bottom') : '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>';
-      const tblBdrRight = tblSt.borderRight ? cssBorderToOoxml(tblSt.borderRight, 'right') : '<w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>';
-      const isBorderless = tblSt.border === 'none' || (tblSt.borderTop === 'none' && tblSt.borderBottom === 'none' && tblSt.borderLeft === 'none' && tblSt.borderRight === 'none');
-      const insideH = isBorderless ? '<w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/>' : '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/>';
-      const insideV = isBorderless ? '<w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/>' : '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/>';
+      const isHfLayout = tblEl.classList && tblEl.classList.contains('word-hf-layout');
+      const isBorderless = isHfLayout ||
+        tblSt.border === 'none' ||
+        (tblSt.borderTop === 'none' && tblSt.borderBottom === 'none' && tblSt.borderLeft === 'none' && tblSt.borderRight === 'none');
+      const noneBdr = (side) => `<w:${side} w:val="none" w:sz="0" w:space="0" w:color="auto"/>`;
+      const tblBdrTop = isBorderless ? noneBdr('top') : (tblSt.borderTop ? cssBorderToOoxml(tblSt.borderTop, 'top') : '<w:top w:val="single" w:sz="4" w:space="0" w:color="000000"/>');
+      const tblBdrLeft = isBorderless ? noneBdr('left') : (tblSt.borderLeft ? cssBorderToOoxml(tblSt.borderLeft, 'left') : '<w:left w:val="single" w:sz="4" w:space="0" w:color="000000"/>');
+      const tblBdrBottom = isBorderless ? noneBdr('bottom') : (tblSt.borderBottom ? cssBorderToOoxml(tblSt.borderBottom, 'bottom') : '<w:bottom w:val="single" w:sz="4" w:space="0" w:color="000000"/>');
+      const tblBdrRight = isBorderless ? noneBdr('right') : (tblSt.borderRight ? cssBorderToOoxml(tblSt.borderRight, 'right') : '<w:right w:val="single" w:sz="4" w:space="0" w:color="000000"/>');
+      const insideH = isBorderless ? noneBdr('insideH') : '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="000000"/>';
+      const insideV = isBorderless ? noneBdr('insideV') : '<w:insideV w:val="single" w:sz="4" w:space="0" w:color="000000"/>';
+      const cellMarXml = isHfLayout
+        ? '<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>'
+        : '<w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar>';
 
       let xml =
         `<w:tbl><w:tblPr>` +
         `<w:tblW w:w="${contentW}" w:type="dxa"/>` +
         `<w:tblBorders>${tblBdrTop}${tblBdrLeft}${tblBdrBottom}${tblBdrRight}${insideH}${insideV}</w:tblBorders>` +
         `<w:tblLayout w:type="fixed"/>` +
-        `<w:tblCellMar><w:top w:w="60" w:type="dxa"/><w:left w:w="100" w:type="dxa"/><w:bottom w:w="60" w:type="dxa"/><w:right w:w="100" w:type="dxa"/></w:tblCellMar>` +
+        `${cellMarXml}` +
         `</w:tblPr>${tblGrid}`;
 
       rows.forEach((tr, rIdx) => {

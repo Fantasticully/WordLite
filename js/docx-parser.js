@@ -565,7 +565,7 @@
     const activeCommentIds = new Set();
 
     // Shared renderer factory (used for both document body and rich headers/footers)
-    function createRenderer(activeMediaMap, activeRelsMap, trackComments) {
+    function createRenderer(activeMediaMap, activeRelsMap, trackComments, isHeaderFooter) {
       function renderDrawingOrPict(node) {
         let html = '';
         const blips = getElementsByLocalName(node, 'blip');
@@ -638,7 +638,7 @@
               });
             }
           } else if (local === 'tab') {
-            content += '&emsp;';
+            content += isHeaderFooter ? '__HF_TAB__' : '&emsp;';
           } else if (local === 'br') {
             const brType = child.getAttribute('w:type') || child.getAttribute('type');
             if (brType === 'page') {
@@ -687,11 +687,66 @@
 
       function renderParagraphContent(pNode, inheritedRPr) {
         let inner = '';
+        let inFieldInstr = false;
+        let fieldInstrBuf = '';
+        let activeFieldType = null;
+        let fieldResultBuf = '';
+
         for (let i = 0; i < pNode.childNodes.length; i++) {
           const child = pNode.childNodes[i];
           const local = child.localName;
           if (local === 'r') {
-            inner += renderRun(child, inheritedRPr);
+            const fldChar = getFirstChildByLocalName(child, 'fldChar');
+            if (fldChar) {
+              const fType = (fldChar.getAttribute('w:fldCharType') || fldChar.getAttribute('fldCharType') || '').toLowerCase();
+              if (fType === 'begin') {
+                inFieldInstr = true;
+                fieldInstrBuf = '';
+                activeFieldType = null;
+                fieldResultBuf = '';
+                continue;
+              } else if (fType === 'separate') {
+                inFieldInstr = false;
+                if (/\bPAGE\b/i.test(fieldInstrBuf)) activeFieldType = 'PAGE';
+                else if (/\bNUMPAGES\b/i.test(fieldInstrBuf)) activeFieldType = 'NUMPAGES';
+                continue;
+              } else if (fType === 'end') {
+                if (activeFieldType) {
+                  const display = fieldResultBuf || '1';
+                  inner += `<span class="word-page-num" data-field="${activeFieldType}">${display}</span>`;
+                } else if (fieldResultBuf) {
+                  inner += fieldResultBuf;
+                }
+                inFieldInstr = false;
+                activeFieldType = null;
+                fieldInstrBuf = '';
+                fieldResultBuf = '';
+                continue;
+              }
+            }
+
+            if (inFieldInstr) {
+              const instr = getFirstChildByLocalName(child, 'instrText');
+              if (instr) fieldInstrBuf += instr.textContent || '';
+              continue;
+            }
+
+            const runHtml = renderRun(child, inheritedRPr);
+            if (activeFieldType) {
+              fieldResultBuf += runHtml;
+            } else {
+              inner += runHtml;
+            }
+          } else if (local === 'fldSimple') {
+            const instr = child.getAttribute('w:instr') || child.getAttribute('instr') || '';
+            const fldInner = renderParagraphContent(child, inheritedRPr);
+            if (/\bPAGE\b/i.test(instr)) {
+              inner += `<span class="word-page-num" data-field="PAGE">${fldInner || '1'}</span>`;
+            } else if (/\bNUMPAGES\b/i.test(instr)) {
+              inner += `<span class="word-page-num" data-field="NUMPAGES">${fldInner || '1'}</span>`;
+            } else {
+              inner += fldInner;
+            }
           } else if (local === 'hyperlink') {
             const rId =
               child.getAttribute('r:id') ||
@@ -824,6 +879,72 @@
           }
 
           const cleanInner = inner.replace(/__PAGE_BREAK__/g, '');
+
+          // Header / Footer layout alignment: handle tabs, left-anchored logos + right text, and right-aligned page numbers
+          if (isHeaderFooter && !inTableCell && cleanInner) {
+            const hasRightFrame = Boolean(
+              (pPr && getFirstChildByLocalName(pPr, 'framePr') && (getFirstChildByLocalName(pPr, 'framePr').getAttribute('w:xAlign') === 'right')) ||
+              getElementsByLocalName(pNode, 'align').some((a) => (a.textContent || '').trim().toLowerCase() === 'right')
+            );
+
+            // Case A: Split on __HF_TAB__ (e.g. [Logo] + TAB + Form APC-R1/LS, or TAB + Page Number)
+            if (cleanInner.includes('__HF_TAB__')) {
+              const segs = cleanInner.split(/__HF_TAB__+/);
+              const nonEmptySegs = segs.map((s) => s.trim()).filter(Boolean);
+              const startsWithTab = segs[0].trim() === '';
+              if (startsWithTab && nonEmptySegs.length === 1) {
+                // Leading tab(s) push content (like page number or form code) to the right
+                const tabsNode = pPr && getFirstChildByLocalName(pPr, 'tabs');
+                const hasOnlyCenterTab = tabsNode &&
+                  getDirectChildrenByLocalName(tabsNode, 'tab').every((t) => (t.getAttribute('w:val') || t.getAttribute('val')) === 'center');
+                const alignDir = hasOnlyCenterTab && segs.length === 2 ? 'center' : 'right';
+                const hfStyles = pStyles.filter((s) => !s.startsWith('text-align:'));
+                hfStyles.push(`text-align:${alignDir}`);
+                closeList();
+                parts.push(`<${tag} style="${hfStyles.join(';')}">${nonEmptySegs[0]}</${tag}>`);
+                return;
+              } else if (nonEmptySegs.length >= 2) {
+                const leftHtml = nonEmptySegs[0];
+                const rightHtml = nonEmptySegs.slice(1).join(' ');
+                closeList();
+                parts.push(
+                  `<table class="word-tbl word-hf-layout" style="width:100%;border-collapse:collapse;border:none">` +
+                  `<tbody><tr>` +
+                  `<td style="border:none;padding:0;text-align:left;vertical-align:middle"><p style="margin:0;text-align:left">${leftHtml}</p></td>` +
+                  `<td style="border:none;padding:0;text-align:right;vertical-align:middle"><p style="margin:0;text-align:right">${rightHtml}</p></td>` +
+                  `</tr></tbody></table>`
+                );
+                return;
+              }
+            }
+
+            // Case B: Right-aligned header/footer paragraph containing an anchored/floating logo image + right text
+            const hasAnchoredOrPictImg =
+              cleanInner.includes('<img ') &&
+              (getElementsByLocalName(pNode, 'anchor').length > 0 || getElementsByLocalName(pNode, 'pict').length > 0);
+            if (hasAnchoredOrPictImg && mergedPPr.align === 'right') {
+              const imgMatches = cleanInner.match(/<img\b[^>]*>/gi) || [];
+              const textOnly = cleanInner.replace(/<img\b[^>]*>/gi, '').replace(/<span[^>]*>\s*<\/span>/gi, '').trim();
+              if (imgMatches.length > 0 && textOnly) {
+                closeList();
+                parts.push(
+                  `<table class="word-tbl word-hf-layout" style="width:100%;border-collapse:collapse;border:none">` +
+                  `<tbody><tr>` +
+                  `<td style="border:none;padding:0;text-align:left;vertical-align:middle"><p style="margin:0;text-align:left">${imgMatches.join(' ')}</p></td>` +
+                  `<td style="border:none;padding:0;text-align:right;vertical-align:middle"><p style="margin:0;text-align:right">${textOnly}</p></td>` +
+                  `</tr></tbody></table>`
+                );
+                return;
+              }
+            }
+
+            // Case C: Page number in a right-aligned frame or anchor
+            if (hasRightFrame && !mergedPPr.align) {
+              pStyles.push('text-align:right');
+            }
+          }
+
+          const finalInner = cleanInner.replace(/__HF_TAB__/g, '&emsp;');
           const styleAttr = pStyles.length ? ` style="${pStyles.join(';')}"` : '';
 
           if (isListItem) {
@@ -833,10 +954,10 @@
               openListType = listKey;
               parts.push(`<${listTag} style="list-style-type:${listStyleType}">`);
             }
-            parts.push(`<li${styleAttr}>${cleanInner || '<br>'}</li>`);
+            parts.push(`<li${styleAttr}>${finalInner || '<br>'}</li>`);
           } else {
             closeList();
-            parts.push(`<${tag}${styleAttr}>${cleanInner || '<br>'}</${tag}>`);
+            parts.push(`<${tag}${styleAttr}>${finalInner || '<br>'}</${tag}>`);
           }
 
           if (!inTableCell && inner.includes('__PAGE_BREAK__')) {
@@ -1139,7 +1260,7 @@
       if (!plainText && !hasImages) return null;
 
       const partAssets = await loadPartRelsAndMedia(partPath);
-      const partRenderer = createRenderer(partAssets.mediaMap, partAssets.relsMap, false);
+      const partRenderer = createRenderer(partAssets.mediaMap, partAssets.relsMap, false, true);
       const richHtml = partRenderer.renderBlocks(rootEl, false);
       return { text: plainText, html: richHtml };
     }
