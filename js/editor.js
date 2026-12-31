@@ -147,8 +147,6 @@
   const selectLineSpacing = document.getElementById('selectLineSpacing');
   const selectSpaceBefore = document.getElementById('selectSpaceBefore');
   const selectSpaceAfter = document.getElementById('selectSpaceAfter');
-  const inputTableCols = document.getElementById('inputTableCols');
-  const inputTableRows = document.getElementById('inputTableRows');
 
   const tabTableTools = document.getElementById('tabTableTools');
   const tabPictureTools = document.getElementById('tabPictureTools');
@@ -1397,28 +1395,131 @@
       execFormat('hiliteColor', 'transparent');
     });
 
-    // Insert custom blank Table (user chooses exact columns x rows)
-    document.getElementById('btnInsertTable').addEventListener('click', () => {
-      const cols = Math.min(20, Math.max(1, parseInt(inputTableCols.value, 10) || 3));
-      const rows = Math.min(50, Math.max(1, parseInt(inputTableRows.value, 10) || 3));
-      inputTableCols.value = cols;
-      inputTableRows.value = rows;
-
-      const evenPct = (100 / cols).toFixed(2);
+    // Insert Blank Table Helper + Visual 10x8 Grid Picker + Custom Insert Table Dialog
+    function insertBlankTable(rows, cols) {
+      const rCount = Math.min(100, Math.max(1, parseInt(rows, 10) || 3));
+      const cCount = Math.min(30, Math.max(1, parseInt(cols, 10) || 3));
+      const evenPct = (100 / cCount).toFixed(2);
       let colgroup = '<colgroup>';
-      for (let c = 0; c < cols; c++) colgroup += `<col style="width:${evenPct}%">`;
+      for (let c = 0; c < cCount; c++) colgroup += `<col style="width:${evenPct}%">`;
       colgroup += '</colgroup>';
 
       let bodyRows = '';
-      for (let r = 0; r < rows; r++) {
+      for (let r = 0; r < rCount; r++) {
         let cells = '';
-        for (let c = 0; c < cols; c++) cells += '<td><p><br></p></td>';
+        for (let c = 0; c < cCount; c++) cells += '<td><p><br></p></td>';
         bodyRows += `<tr>${cells}</tr>`;
       }
 
       const tableHtml = `<table class="word-tbl" style="width:100%;border-collapse:collapse;table-layout:fixed">${colgroup}<tbody>${bodyRows}</tbody></table><p><br></p>`;
       execFormat('insertHTML', tableHtml);
-      showToast(`Inserted blank ${cols}\u00d7${rows} table`);
+      showToast(`Inserted blank ${rCount} \u00d7 ${cCount} table (${rCount} rows, ${cCount} cols)`);
+    }
+
+    const btnInsertTableMenu = document.getElementById('btnInsertTableMenu');
+    const tablePickerPopover = document.getElementById('tablePickerPopover');
+    const tablePickerGrid = document.getElementById('tablePickerGrid');
+    const tablePickerLabel = document.getElementById('tablePickerLabel');
+    const insertTableModal = document.getElementById('insertTableModal');
+    const inputModalTableRows = document.getElementById('inputModalTableRows');
+    const inputModalTableCols = document.getElementById('inputModalTableCols');
+
+    const GRID_MAX_ROWS = 10;
+    const GRID_MAX_COLS = 8;
+    const tpCells = [];
+
+    function highlightTableGrid(rHover, cHover) {
+      tpCells.forEach((cellEl) => {
+        const r = parseInt(cellEl.dataset.r, 10);
+        const c = parseInt(cellEl.dataset.c, 10);
+        cellEl.classList.toggle('active', r <= rHover && c <= cHover);
+      });
+      if (rHover > 0 && cHover > 0) {
+        tablePickerLabel.textContent = `${rHover} \u00d7 ${cHover} Table (${rHover} Row${rHover > 1 ? 's' : ''} \u00d7 ${cHover} Col${cHover > 1 ? 's' : ''})`;
+      } else {
+        tablePickerLabel.textContent = 'Insert Table';
+      }
+    }
+
+    function closeTablePicker() {
+      tablePickerPopover.hidden = true;
+      btnInsertTableMenu.setAttribute('aria-expanded', 'false');
+      highlightTableGrid(0, 0);
+    }
+
+    for (let r = 1; r <= GRID_MAX_ROWS; r++) {
+      for (let c = 1; c <= GRID_MAX_COLS; c++) {
+        const sq = document.createElement('div');
+        sq.className = 'tp-cell';
+        sq.dataset.r = String(r);
+        sq.dataset.c = String(c);
+        sq.addEventListener('mouseenter', () => highlightTableGrid(r, c));
+        sq.addEventListener('mousedown', (e) => e.preventDefault());
+        sq.addEventListener('click', () => {
+          closeTablePicker();
+          insertBlankTable(r, c);
+        });
+        tablePickerGrid.appendChild(sq);
+        tpCells.push(sq);
+      }
+    }
+
+    tablePickerGrid.addEventListener('mouseleave', () => highlightTableGrid(0, 0));
+
+    btnInsertTableMenu.addEventListener('click', (e) => {
+      e.stopPropagation();
+      saveCurrentSelection();
+      const willOpen = tablePickerPopover.hidden;
+      if (!willOpen) {
+        closeTablePicker();
+        return;
+      }
+      const rect = btnInsertTableMenu.getBoundingClientRect();
+      const left = Math.min(window.innerWidth - 234, Math.max(8, rect.left));
+      tablePickerPopover.style.top = `${rect.bottom + 6}px`;
+      tablePickerPopover.style.left = `${left}px`;
+      tablePickerPopover.hidden = false;
+      btnInsertTableMenu.setAttribute('aria-expanded', 'true');
+      highlightTableGrid(0, 0);
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!tablePickerPopover.hidden && !e.target.closest('#tablePickerPopover') && !e.target.closest('#btnInsertTableMenu')) {
+        closeTablePicker();
+      }
+    });
+
+    function closeInsertTableModal() {
+      insertTableModal.hidden = true;
+    }
+
+    document.getElementById('btnOpenInsertTableModal').addEventListener('click', () => {
+      closeTablePicker();
+      insertTableModal.hidden = false;
+      inputModalTableRows.focus();
+      inputModalTableRows.select();
+    });
+
+    document.getElementById('btnCloseInsertTableModal').addEventListener('click', closeInsertTableModal);
+    document.getElementById('btnCancelInsertTable').addEventListener('click', closeInsertTableModal);
+    insertTableModal.addEventListener('click', (e) => {
+      if (e.target === insertTableModal) closeInsertTableModal();
+    });
+
+    document.getElementById('btnConfirmInsertTable').addEventListener('click', () => {
+      const r = parseInt(inputModalTableRows.value, 10) || 5;
+      const c = parseInt(inputModalTableCols.value, 10) || 5;
+      closeInsertTableModal();
+      insertBlankTable(r, c);
+    });
+
+    [inputModalTableRows, inputModalTableCols].forEach((inp) => {
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          document.getElementById('btnConfirmInsertTable').click();
+        }
+      });
     });
 
     // Insert Image
@@ -1846,6 +1947,16 @@
         const marginsModal = document.getElementById('customMarginsModal');
         if (marginsModal && !marginsModal.hidden) {
           marginsModal.hidden = true;
+          return;
+        }
+        const tblModal = document.getElementById('insertTableModal');
+        if (tblModal && !tblModal.hidden) {
+          tblModal.hidden = true;
+          return;
+        }
+        const tblPopover = document.getElementById('tablePickerPopover');
+        if (tblPopover && !tblPopover.hidden) {
+          tblPopover.hidden = true;
           return;
         }
         if (!downloadDropdown.hidden) {
