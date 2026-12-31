@@ -159,17 +159,29 @@
   let currentZoom = 100;
   let autosaveTimer = null;
 
-  // Snapshot Undo/Redo history stack (handles both typing and structural table/image/formatting edits)
-  const HISTORY_LIMIT = 60;
+  // Snapshot Undo/Redo history stack (tracks editor HTML + page layout + header/footer)
+  const HISTORY_LIMIT = 80;
   let historyStack = [];
   let historyIndex = -1;
   let historyDebounce = null;
   let isApplyingHistory = false;
 
+  function captureStateSnapshot() {
+    return {
+      html: editorEl.innerHTML,
+      layout: JSON.parse(JSON.stringify(docLayout))
+    };
+  }
+
+  function snapshotsEqual(a, b) {
+    if (!a || !b) return false;
+    return a.html === b.html && JSON.stringify(a.layout) === JSON.stringify(b.layout);
+  }
+
   function pushHistorySnapshot(force) {
     if (isApplyingHistory) return;
-    const snap = editorEl.innerHTML;
-    if (!force && historyIndex >= 0 && historyStack[historyIndex] === snap) return;
+    const snap = captureStateSnapshot();
+    if (!force && historyIndex >= 0 && snapshotsEqual(historyStack[historyIndex], snap)) return;
     if (historyIndex < historyStack.length - 1) {
       historyStack = historyStack.slice(0, historyIndex + 1);
     }
@@ -180,25 +192,39 @@
     historyIndex = historyStack.length - 1;
   }
 
+  function commitImmediateHistory() {
+    if (isApplyingHistory) return;
+    clearTimeout(historyDebounce);
+    pushHistorySnapshot(false);
+  }
+
   function scheduleHistorySnapshot() {
     if (isApplyingHistory) return;
     clearTimeout(historyDebounce);
-    historyDebounce = setTimeout(() => pushHistorySnapshot(false), 350);
+    historyDebounce = setTimeout(() => pushHistorySnapshot(false), 300);
+  }
+
+  function restoreHistorySnapshot(snap) {
+    isApplyingHistory = true;
+    editorEl.innerHTML = snap.html;
+    if (snap.layout) {
+      docLayout = Object.assign({ ...DEFAULT_LAYOUT }, snap.layout);
+      applyLayoutToCanvas();
+    }
+    isApplyingHistory = false;
+    activeTableCell = null;
+    selectImageElement(null);
+    updateContextualState(null);
+    updateDocumentStats();
+    scheduleAutosave(true);
   }
 
   function performUndo() {
     clearTimeout(historyDebounce);
     pushHistorySnapshot(false);
     if (historyIndex > 0) {
-      isApplyingHistory = true;
       historyIndex -= 1;
-      editorEl.innerHTML = historyStack[historyIndex];
-      isApplyingHistory = false;
-      activeTableCell = null;
-      selectImageElement(null);
-      updateContextualState(null);
-      updateDocumentStats();
-      scheduleAutosave();
+      restoreHistorySnapshot(historyStack[historyIndex]);
       showToast('Undo');
     } else {
       document.execCommand('undo');
@@ -208,15 +234,8 @@
   function performRedo() {
     clearTimeout(historyDebounce);
     if (historyIndex < historyStack.length - 1) {
-      isApplyingHistory = true;
       historyIndex += 1;
-      editorEl.innerHTML = historyStack[historyIndex];
-      isApplyingHistory = false;
-      activeTableCell = null;
-      selectImageElement(null);
-      updateContextualState(null);
-      updateDocumentStats();
-      scheduleAutosave();
+      restoreHistorySnapshot(historyStack[historyIndex]);
       showToast('Redo');
     } else {
       document.execCommand('redo');
@@ -280,8 +299,8 @@
     if (notify) showToast('Sample document loaded');
   }
 
-  function scheduleAutosave() {
-    scheduleHistorySnapshot();
+  function scheduleAutosave(skipHistory) {
+    if (!skipHistory) scheduleHistorySnapshot();
     saveStatusEl.textContent = 'Saving...';
     clearTimeout(autosaveTimer);
     autosaveTimer = setTimeout(() => {
@@ -546,8 +565,9 @@
         newTr.appendChild(td);
       });
       tr.insertAdjacentElement(position, newTr);
+      commitImmediateHistory();
       updateDocumentStats();
-      scheduleAutosave();
+      scheduleAutosave(true);
       showToast(position === 'beforebegin' ? 'Inserted row above' : 'Inserted row below');
     }
 
@@ -566,8 +586,9 @@
       });
       const colgroup = tbl.querySelector('colgroup');
       if (colgroup) colgroup.remove();
+      commitImmediateHistory();
       updateDocumentStats();
-      scheduleAutosave();
+      scheduleAutosave(true);
       showToast(position === 'beforebegin' ? 'Inserted column left' : 'Inserted column right');
     }
 
@@ -632,8 +653,9 @@
         updateContextualState(null);
         showToast('Deleted table');
       }
+      commitImmediateHistory();
       updateDocumentStats();
-      scheduleAutosave();
+      scheduleAutosave(true);
     });
 
     // Insert buttons (Insert Above, Insert Below, Insert Left, Insert Right)
@@ -654,7 +676,8 @@
         cell.insertAdjacentHTML('beforeend', next.innerHTML);
       }
       next.remove();
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
       showToast('Merged cells');
     });
 
@@ -669,7 +692,8 @@
         td.innerHTML = '<p><br></p>';
         cell.insertAdjacentElement('afterend', td);
       }
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
       showToast('Split cell');
     });
 
@@ -700,7 +724,8 @@
         tbl.style.width = '100%';
         showToast('Fixed Column Width enabled');
       }
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
     });
 
     const inputRowHeightPx = document.getElementById('inputRowHeightPx');
@@ -716,7 +741,8 @@
         tr.style.height = '';
         tr.removeAttribute('data-tr-height');
       }
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
     });
 
     const inputColWidthPx = document.getElementById('inputColWidthPx');
@@ -741,7 +767,8 @@
       } else {
         cell.style.width = '';
       }
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
     });
 
     document.getElementById('btnTableDistRows').addEventListener('click', () => {
@@ -757,7 +784,8 @@
         r.setAttribute('data-tr-height', String(avgH * 15));
       });
       inputRowHeightPx.value = avgH;
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
       showToast(`Distributed rows evenly (${avgH}px)`);
     });
 
@@ -784,7 +812,8 @@
       tbl.style.tableLayout = 'fixed';
       tbl.querySelectorAll('td, th').forEach((c) => { c.style.width = ''; });
       inputColWidthPx.value = Math.round((tbl.clientWidth || 600) / maxCols);
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
       showToast(`Distributed ${maxCols} columns evenly`);
     });
 
@@ -794,6 +823,7 @@
       btn.addEventListener('click', () => {
         const cell = getActiveTableCell();
         if (!cell) return;
+        commitImmediateHistory();
         const vAlign = btn.dataset.cellValign;
         const hAlign = btn.dataset.cellHalign;
         cell.style.verticalAlign = vAlign;
@@ -804,7 +834,8 @@
         document.querySelectorAll('.align-cell-btn').forEach((b) => {
           b.classList.toggle('active', b === btn);
         });
-        scheduleAutosave();
+        commitImmediateHistory();
+        scheduleAutosave(true);
       });
     });
 
@@ -817,12 +848,17 @@
       cell.style.backgroundColor = inputCellFill.value;
       scheduleAutosave();
     });
+    inputCellFill.addEventListener('change', () => {
+      commitImmediateHistory();
+    });
 
     document.getElementById('btnClearCellFill').addEventListener('click', () => {
       const cell = getActiveTableCell();
       if (!cell) return;
+      commitImmediateHistory();
       cell.style.backgroundColor = '';
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
     });
 
     const selectTableBorderPreset = document.getElementById('selectTableBorderPreset');
@@ -831,6 +867,7 @@
       const cell = getActiveTableCell();
       selectTableBorderPreset.value = '';
       if (!val || !cell) return;
+      commitImmediateHistory();
       const tbl = cell.closest('table');
       const rows = Array.from(tbl.querySelectorAll(':scope > tbody > tr, :scope > tr'));
       if (val === 'none') {
@@ -856,7 +893,8 @@
           c.style.borderRight = ci === arr.length - 1 ? '1px solid #000000' : 'none';
         }));
       }
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
       showToast('Updated table borders');
     });
 
@@ -979,45 +1017,52 @@
       docLayout.margins = selectMargins.value;
       docLayout.marginsTwips = null;
       applyLayoutToCanvas();
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
     });
 
     selectOrientation.addEventListener('change', () => {
       docLayout.orientation = selectOrientation.value;
       applyLayoutToCanvas();
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
     });
 
     selectPageSize.addEventListener('change', () => {
       docLayout.pageSize = selectPageSize.value;
       docLayout.pageSizeTwips = null;
       applyLayoutToCanvas();
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
     });
 
     selectColumns.addEventListener('change', () => {
       docLayout.columns = parseInt(selectColumns.value, 10) || 1;
       applyLayoutToCanvas();
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
     });
 
     selectLineSpacing.addEventListener('change', () => {
       docLayout.lineSpacing = parseFloat(selectLineSpacing.value) || 1.15;
       applyLayoutToCanvas();
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
     });
 
     selectSpaceBefore.addEventListener('change', () => {
       docLayout.spaceBefore = parseInt(selectSpaceBefore.value, 10) || 0;
       applyLayoutToCanvas();
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
     });
 
     selectSpaceAfter.addEventListener('change', () => {
       const parsed = parseInt(selectSpaceAfter.value, 10);
       docLayout.spaceAfter = Number.isNaN(parsed) ? 8 : parsed;
       applyLayoutToCanvas();
-      scheduleAutosave();
+      commitImmediateHistory();
+      scheduleAutosave(true);
     });
 
     document.getElementById('btnResetLayout').addEventListener('click', () => {
@@ -1222,13 +1267,15 @@
   }
 
   function execFormat(cmd, value) {
+    commitImmediateHistory();
     editorEl.focus();
     restoreSavedSelection();
     document.execCommand(cmd, false, value === undefined ? null : value);
     saveCurrentSelection();
     syncToolbarState();
+    commitImmediateHistory();
     updateDocumentStats();
-    scheduleAutosave();
+    scheduleAutosave(true);
   }
 
   function applyInlineStyle(prop, value) {
@@ -1267,7 +1314,8 @@
     }
 
     saveCurrentSelection();
-    scheduleAutosave();
+    commitImmediateHistory();
+    scheduleAutosave(true);
   }
 
   function bindToolbarActions() {
@@ -1620,6 +1668,7 @@
       } else if (docFooterInput.contains(img)) {
         docLayout.footerHtml = docFooterInput.innerHTML;
       }
+      commitImmediateHistory();
     }
   }
 
@@ -1733,7 +1782,10 @@
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key.toLowerCase();
       const target = e.target;
-      const isPlainField = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT');
+      const isTextInput = target && (
+        target.tagName === 'TEXTAREA' ||
+        (target.tagName === 'INPUT' && target.type !== 'color' && target.type !== 'file' && target.type !== 'checkbox' && target.type !== 'radio')
+      );
       const inEditor = editorEl.contains(target);
 
       // Escape: close dialogs/menus or deselect selected image
@@ -1755,7 +1807,7 @@
       }
 
       // Delete / Backspace on a selected image
-      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedImage && !isPlainField) {
+      if ((e.key === 'Delete' || e.key === 'Backspace') && selectedImage && !isTextInput) {
         e.preventDefault();
         document.getElementById('btnImgDelete').click();
         return;
@@ -1810,8 +1862,8 @@
         return;
       }
 
-      // Do not hijack native text-input shortcuts inside plain form inputs
-      if (isPlainField) return;
+      // Do not hijack native text-input shortcuts inside plain text inputs/textareas
+      if (isTextInput) return;
 
       // Undo / Redo (Ctrl/Cmd+Z, Ctrl/Cmd+Y, Ctrl/Cmd+Shift+Z)
       if (key === 'z' && !e.shiftKey) {
